@@ -89,17 +89,20 @@ def facts_html(company: dict) -> str:
     )
 
 
-def links_html(company: dict) -> str:
+def resources_html(company: dict) -> str:
     link_map = [
-        (company.get("website_url"), "Official website"),
         (company.get("engineering_blog_url"), "Engineering blog"),
         (company.get("ai_blog_url"), "AI / research blog"),
         (company.get("careers_url"), "Careers"),
     ]
+    labels = {}
+    for url, label in link_map:
+        if url:
+            labels.setdefault(url, []).append(label)
     return "\n".join(
-        f'<a class="pill" href="{esc(url)}" target="_blank" rel="noreferrer">{esc(label)}</a>'
-        for url, label in link_map
-        if url
+        f'<li><a href="{esc(url)}" target="_blank" rel="noreferrer">'
+        f'{esc(" + ".join(names))} ↗</a></li>'
+        for url, names in labels.items()
     )
 
 
@@ -149,6 +152,7 @@ def company_page_html(company: dict, companies: list[dict]) -> str:
     <link rel="canonical" href="{esc(canonical)}" />
     <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../../styles.css" />
+    <script defer src="../../study.js"></script>
   </head>
   <body>
     <header class="site-header site-header--compact">
@@ -164,7 +168,7 @@ def company_page_html(company: dict, companies: list[dict]) -> str:
           <a href="../../support.html">Support</a>
         </nav>
         <div class="topbar-tools">
-          <span class="icon-button mode-status" role="status"><span>SEO</span><span id="mode-label">Profile</span></span>
+          <a class="pill" href="#resources">Study links ↓</a>
         </div>
       </div>
     </header>
@@ -190,7 +194,10 @@ def company_page_html(company: dict, companies: list[dict]) -> str:
               <span class="pill">{esc(company['country'])}</span>
             </div>
             <p class="lede">{esc(company['description_short'])}</p>
-            <div class="link-list">{links_html(company)}</div>
+            <div class="link-list">
+              <a class="pill" target="_blank" rel="noreferrer" href="{esc(company['website_url'])}">Official website ↗</a>
+              <a class="pill" href="../../?view=study&amp;source=all&amp;only=1&amp;picks={esc(company['id'])}#viz-heading">Study this company →</a>
+            </div>
           </div>
         </div>
         <div class="hero-stats company-page-stats">
@@ -202,9 +209,13 @@ def company_page_html(company: dict, companies: list[dict]) -> str:
 
       <section class="workspace-grid workspace-grid--page">
         <article class="panel-card company-page-content">
-          <div class="panel-header panel-header--tight"><div><p class="eyebrow">Overview</p><h2>Why study {esc(company['name'])}</h2></div></div>
-          <p>{esc(company['description_short'])}</p>
-          <p class="meta-line">This page is part of the Top AI and Engineering Companies directory and is intended for engineering blog discovery, AI landscape scanning, and company-level study.</p>
+          <section id="resources" aria-labelledby="resource-heading">
+            <p class="eyebrow">Official resources</p>
+            <h2 id="resource-heading">Study {esc(company['name'])}</h2>
+            <p class="meta-line" role="status" id="profile-summary"></p>
+            <ul class="profile-resources">{resources_html(company)}</ul>
+            <p id="profile-storage" role="status" hidden></p>
+          </section>
 
           <div class="panel-header panel-header--tight"><div><p class="eyebrow">Core facts</p><h2>Key details</h2></div></div>
           <div class="inspector-grid">{facts_html(company)}</div>

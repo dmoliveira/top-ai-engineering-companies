@@ -21,6 +21,7 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 - **Pick** companies across different searches, use **Only picks** in any view or open **Study all picks** to see the full group’s resources. The address carries the group. In Compare, focus a row and use the arrow keys, Home or End to move through the sorted table.
 - Remove individual picks by name even when they are filtered out. In Study links, **Undo** reverses the last review change and finds the restored resource, including on a different page.
 - field tags on profiles open the matching study resources
+- Profile checklists share review progress with the directory and combine duplicate blog links. **Back to study links** returns to your filtered page and resource; **Study this company** opens just its resources for export.
 - filters by country, business type, sub-type, and field tags
 - company facts such as founded year, CEO, HQ, and employee scale bucket
 - official engineering blog links, AI blog links, career links, and source links

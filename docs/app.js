@@ -25,8 +25,6 @@ const colors = new Map();
 const color = name => colors.get(name) || "#64748b";
 const searchIndex = new Map();
 const compareRows = new WeakMap();
-const studyKey = "company-study-links-v1";
-const reviewed = new Set();
 let lastReview = null;
 const studyIndex = new Map();
 const studyPageSize = 12;
@@ -131,6 +129,7 @@ elements.undo.onclick = () => {
   const checks = elements.visualizationHost.querySelectorAll(".study-links input");
   (checks[index % studyPageSize] || elements.unread).focus();
 };
+const { reviewed, loadReviews, saveReview } = createReviewStore(elements.storage, refreshReviews);
 elements.resume.addEventListener("click", () => {
   const index = studyItems().filter(showStudyItem).findIndex(item => !reviewed.has(item.url));
   if (index < 0) return;
@@ -138,12 +137,22 @@ elements.resume.addEventListener("click", () => {
   const links = elements.visualizationHost.querySelectorAll(".study-link");
   links[index % studyPageSize].focus();
 });
-window.addEventListener("storage", event => {
-  if (!event.key || event.key === studyKey) refreshReviews();
-});
-window.addEventListener("pageshow", event => {
-  if (event.persisted) refreshReviews();
-});
+// Resolve the live view when the link is used, rather than rebuilding cached rows.
+function prepareProfile(event) {
+  const link = event.target.closest('a[href^="companies/"]:not([href$="index.html"])');
+  if (!link || !state.companies.length) return;
+  const params = new URLSearchParams(location.search);
+  const context = new URLSearchParams();
+  for (const key of [...Object.keys(state.filters), "company", "view", "picks", "only",
+    "source", "unread", "page", "sort", "order"]) {
+    if (params.has(key)) context.set(key, params.get(key));
+  }
+  context.set("return", link.id || (link.closest("#details-panel") ? "details-heading" : "viz-heading"));
+  link.setAttribute("href", `${link.getAttribute("href").split("#")[0]}#${context}`);
+}
+for (const event of ["click", "auxclick", "contextmenu"]) {
+  document.addEventListener(event, prepareProfile, true);
+}
 elements.export.addEventListener("click", exportStudy);
 elements.clearSelection.addEventListener("click", clearSelection);
 elements.toggleFilters.addEventListener("click", toggleFiltersRail);
@@ -240,6 +249,14 @@ async function init() {
   state.selectedCompanyId = params.get("company");
   updateViewModeUI();
   applyFilters(Math.max(1, parseInt(params.get("page"), 10) || 1));
+  const destination = location.hash.slice(1);
+  if (/^profile-(study|compare)-/.test(destination)) {
+    const target = document.getElementById(destination) ||
+      elements.visualizationHost.querySelector(".study-links h3 a") || elements.vizHeading;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "center" });
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
 }
 
 function syncUrl() {
@@ -633,26 +650,6 @@ function renderVisualization(root) {
   }
 }
 
-function loadReviews() {
-  if (elements.storage.textContent) return;
-  try {
-    const urls = JSON.parse(localStorage.getItem(studyKey) || "[]");
-    reviewed.clear();
-    if (Array.isArray(urls)) for (const url of urls) reviewed.add(url);
-  } catch { /* The checklist also works in memory. */ }
-}
-
-function saveReview(url, checked) {
-  if (checked) reviewed.add(url);
-  else reviewed.delete(url);
-  try {
-    localStorage.setItem(studyKey, JSON.stringify([...reviewed]));
-  } catch {
-    elements.storage.hidden = false;
-    elements.storage.textContent = "Progress is temporary. Download your checklist before leaving.";
-  }
-}
-
 function refreshReviews() {
   loadReviews();
   if (lastReview && reviewed.has(lastReview.item.url) !== lastReview.checked) {
@@ -706,6 +703,7 @@ function studyCard(item) {
   const card = createElement("article");
   const title = createElement("h3");
   const profile = createElement("a", { text: company.name });
+  profile.id = `profile-study-${company.id}-${source.split(" ")[0].toLowerCase()}`;
   profile.href = companyPageUrl(company.id);
   title.append(profile);
   const domain = new URL(url).hostname.replace(/^www\./, "");
@@ -889,6 +887,7 @@ function renderCompareTable() {
     const actionCell = document.createElement("td");
     const actions = createElement("div", { className: "compare-row-actions" });
     const pageLink = document.createElement("a");
+    pageLink.id = `profile-compare-${company.id}`;
     pageLink.href = companyPageUrl(company.id);
     pageLink.className = "pill";
     pageLink.textContent = "Profile";

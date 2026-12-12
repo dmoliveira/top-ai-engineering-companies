@@ -1127,6 +1127,14 @@ p {
   box-shadow: var(--shadow);
 }
 
+#resources { scroll-margin-top: 6rem; }
+.profile-resources { padding: 0; list-style: none; display: grid; gap: .6rem; }
+.profile-resources li { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; border: 1px solid var(--border); border-radius: 12px; padding: .6rem 1rem; }
+.profile-resources li:has(:checked) { border-color: #53c9af; }
+.profile-resources a { color: #97c9ff; font-weight: 650; padding-block: .65rem; }
+.profile-resources label { display: flex; align-items: center; gap: .5rem; cursor: pointer; min-height: 44px; }
+.profile-resources input { width: 1.2rem; height: 1.2rem; accent-color: #65e7c0; }
+.profile-resources :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .company-page-shell {
   display: grid;
   gap: 1.15rem;
