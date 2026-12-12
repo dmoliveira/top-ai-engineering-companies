@@ -7,7 +7,7 @@ import html
 import json
 from pathlib import Path
 import shutil
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,7 +104,10 @@ def links_html(company: dict) -> str:
 
 
 def tags_html(company: dict) -> str:
-    return "\n".join(f'<span class="tag">{esc(tag)}</span>' for tag in company["tags"])
+    return "\n".join(
+        f'<a class="tag" href="../../?view=study&amp;tag={quote(tag, safe="")}#viz-heading">'
+        f'{esc(tag)} ↗</a>' for tag in company["tags"]
+    )
 
 
 def sources_html(company: dict) -> str:
@@ -206,7 +209,7 @@ def company_page_html(company: dict, companies: list[dict]) -> str:
           <div class="panel-header panel-header--tight"><div><p class="eyebrow">Core facts</p><h2>Key details</h2></div></div>
           <div class="inspector-grid">{facts_html(company)}</div>
 
-          <div class="panel-header panel-header--tight"><div><p class="eyebrow">Tags</p><h2>Fields and focus areas</h2></div></div>
+          <div class="panel-header panel-header--tight"><div><p class="eyebrow">Study links</p><h2>Explore companies by field</h2></div></div>
           <div class="tag-list">{tags_html(company)}</div>
 
           <div class="panel-header panel-header--tight"><div><p class="eyebrow">Sources</p><h2>Official references</h2></div></div>

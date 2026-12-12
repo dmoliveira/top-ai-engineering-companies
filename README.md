@@ -16,6 +16,8 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 - D3.js treemap for denser category scanning
 - multi-word search by company, headquarters, CEO, or skill
 - sortable comparison table with shareable filters and selection; phones start here and load D3 only for charts
+- **Study links** view for engineering blogs, AI research and careers. Track reviewed URLs locally, hide completed links or download the filtered list as a Markdown checklist.
+- field tags on profiles open the matching study resources
 - filters by country, business type, sub-type, and field tags
 - company facts such as founded year, CEO, HQ, and employee scale bucket
 - official engineering blog links, AI blog links, career links, and source links

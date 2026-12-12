@@ -88,6 +88,7 @@
                 <button id="view-radial" class="view-button is-active" type="button" aria-pressed="true" data-view-mode="radial">Radial tree</button>
                 <button id="view-treemap" class="view-button" type="button" aria-pressed="false" data-view-mode="treemap">Treemap</button>
                 <button id="view-compare" class="view-button" type="button" aria-pressed="false" data-view-mode="compare">Compare</button>
+                <button id="view-study" class="view-button" type="button" aria-pressed="false" data-view-mode="study">Study links</button>
               </div>
               <div class="breadcrumb" id="breadcrumb">All companies</div>
             </div>
@@ -104,6 +105,19 @@
           </div>
           <div id="active-filters" class="active-filters"></div>
           <p id="chart-status" role="status" hidden></p>
+          <div id="study-tools" class="status-row" hidden>
+            <label>Source
+              <select id="study-source">
+                <option value="engineering">Engineering blogs</option>
+                <option value="ai">AI &amp; research</option>
+                <option value="careers">Career pages</option>
+              </select>
+            </label>
+            <label><input id="study-unread" type="checkbox"> Hide reviewed</label>
+            <button type="button" class="secondary-button secondary-button--small" id="study-export">Export list</button>
+            <span id="study-summary" role="status"></span>
+          </div>
+          <p id="study-storage" role="status" hidden></p>
 
           <div id="visualization" class="viz-surface" role="region" aria-label="Interactive company visualization"></div>
 

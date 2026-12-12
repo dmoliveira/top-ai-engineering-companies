@@ -22,6 +22,12 @@ const palette = ["#5ca8ff", "#67d38a", "#a06bff", "#ffb257", "#ff6b8a", "#55d3c1
 const colors = new Map();
 const color = name => colors.get(name) || "#64748b";
 const searchIndex = new Map();
+const compareRows = new WeakMap();
+const studyKey = "company-study-links-v1";
+const reviewed = new Set();
+const sources = new Map([
+  ["engineering", "engineering_blog_url"], ["ai", "ai_blog_url"], ["careers", "careers_url"]
+]);
 const columns = [
   ["name", "Company"], ["business_type", "Business Type"], ["sub_type", "Sub-type"],
   ["country", "Country"], ["hq_city", "HQ"], ["founded_year", "Founded"],
@@ -36,6 +42,12 @@ const elements = {
   activeSummary: document.getElementById("active-summary"),
   activeFilters: document.getElementById("active-filters"),
   quickSearch: document.getElementById("quick-search"),
+  studyTools: document.getElementById("study-tools"),
+  source: document.getElementById("study-source"),
+  unread: document.getElementById("study-unread"),
+  export: document.getElementById("study-export"),
+  studySummary: document.getElementById("study-summary"),
+  storage: document.getElementById("study-storage"),
   chartStatus: document.getElementById("chart-status"),
   visibleCount: document.getElementById("visible-count"),
   legend: document.getElementById("legend"),
@@ -80,6 +92,9 @@ let loadingCharts = false;
 let searchFrame = null;
 
 document.getElementById("reset-filters").addEventListener("click", resetFilters);
+elements.source.addEventListener("change", () => { syncUrl(); renderStudy(); });
+elements.unread.addEventListener("change", () => renderStudy());
+elements.export.addEventListener("click", exportStudy);
 elements.clearSelection.addEventListener("click", clearSelection);
 elements.toggleFilters.addEventListener("click", toggleFiltersRail);
 document.getElementById("find-company").addEventListener("click", () => {
@@ -128,7 +143,7 @@ viewButtons.forEach((button) => {
 
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  if (state.viewMode !== "compare" && state.companies.length) {
+  if (isChart() && state.companies.length) {
     resizeTimer = window.setTimeout(() => renderVisualization(state.currentRoot), 140);
   }
 });
@@ -156,6 +171,11 @@ async function init() {
     }
   }
   const view = params.get("view");
+  if (sources.has(params.get("source"))) elements.source.value = params.get("source");
+  try {
+    const urls = JSON.parse(localStorage.getItem(studyKey) || "[]");
+    if (Array.isArray(urls)) for (const url of urls) reviewed.add(url);
+  } catch { /* The checklist also works in memory. */ }
   if (viewButtons.some(button => button.dataset.viewMode === view)) state.viewMode = view;
   else if (window.matchMedia("(max-width: 760px)").matches) state.viewMode = "compare";
   if (columns.some(([key]) => key !== "actions" && key === params.get("sort"))) {
@@ -171,6 +191,7 @@ function syncUrl() {
   if (!state.companies.length) return;
   const url = new URL(location.href);
   const values = { ...state.filters, company: state.selectedCompanyId, view: state.viewMode,
+    source: state.viewMode === "study" ? elements.source.value : "",
     sort: state.viewMode === "compare" ? state.sortKey : "",
     order: state.viewMode === "compare" ? state.sortDirection : "" };
   for (const [key, value] of Object.entries(values)) {
@@ -182,6 +203,7 @@ function syncUrl() {
 
 function resetFilters() {
   state.filters = { search: "", country: "", businessType: "", subType: "", tag: "" };
+  elements.unread.checked = false;
   state.radialScale = 1;
   syncInputs();
   applyFilters();
@@ -402,19 +424,30 @@ function businessTypeMeta(value) {
   return map[value] || "Top technology companies";
 }
 
+function isChart() {
+  return state.viewMode === "radial" || state.viewMode === "treemap";
+}
+
 function updateViewModeUI() {
   const isRadial = state.viewMode === "radial";
   const isTreemap = state.viewMode === "treemap";
-  const isCompare = state.viewMode === "compare";
+  const isStudy = state.viewMode === "study";
+  elements.studyTools.hidden = !isStudy;
+  elements.storage.hidden = !isStudy || !elements.storage.textContent;
+  if (!isChart()) elements.chartStatus.hidden = true;
   elements.modeIndicator.textContent = isRadial ? "◎" : "▦";
-  elements.modeLabel.textContent = isRadial ? "Radial" : isTreemap ? "Treemap" : "Compare";
+  elements.modeLabel.textContent = isRadial ? "Radial" : isTreemap ? "Treemap" : isStudy ? "Study links" : "Compare";
   elements.vizHeading.textContent = "Company explorer";
-  elements.vizSubtitle.textContent = isRadial
+  elements.vizSubtitle.textContent = isStudy
+    ? "Browse official sources and track your reading."
+    : isRadial
     ? "Interactive radial tree • Click nodes to explore"
     : isTreemap
       ? "Interactive treemap • Click tiles to explore"
       : "Sortable compare table • Scan and compare companies quickly";
-  elements.vizHelper.textContent = isRadial || isTreemap
+  elements.vizHelper.textContent = isStudy
+    ? "Reviews are saved by web address in this browser. Export all matching links as a Markdown checklist."
+    : isRadial || isTreemap
     ? "Click on any category or company node to see detailed information."
     : "Select a row to inspect details, sort columns to compare companies, or open profile links.";
   viewButtons.forEach((button) => {
@@ -437,15 +470,15 @@ function loadCharts() {
   function finish() {
     loadingCharts = false;
     if (window.d3) {
-      if (state.viewMode !== "compare") renderVisualization(state.currentRoot);
+      if (isChart()) renderVisualization(state.currentRoot);
       return;
     }
     script.remove();
-    elements.chartStatus.hidden = false;
-    elements.chartStatus.textContent = "Charts could not load. Use the table or select a chart to retry.";
-    if (state.viewMode !== "compare") {
+    if (isChart()) {
       state.viewMode = "compare";
       updateViewModeUI();
+      elements.chartStatus.hidden = false;
+      elements.chartStatus.textContent = "Charts could not load. Use the table or select a chart to retry.";
       syncUrl();
       renderCompareTable();
     }
@@ -457,6 +490,10 @@ function loadCharts() {
 function renderVisualization(root) {
   hideTooltip();
   if (!state.companies.length) return;
+  if (state.viewMode === "study") {
+    renderStudy();
+    return;
+  }
   if (state.viewMode === "compare") {
     renderCompareTable();
     return;
@@ -473,6 +510,109 @@ function renderVisualization(root) {
   } else if (state.viewMode === "treemap") {
     renderTreemap(root);
   }
+}
+
+function studyItems() {
+  const field = sources.get(elements.source.value);
+  return state.filteredCompanies
+    .filter(company => company[field])
+    .map(company => ({ company, url: company[field] }))
+    .sort((a, b) => a.company.name.localeCompare(b.company.name));
+}
+
+function showStudyItem({ url }) {
+  return !elements.unread.checked || !reviewed.has(url);
+}
+
+function renderStudy(page = 1) {
+  radialScene = null;
+  updateBreadcrumb();
+  const items = studyItems();
+  const visible = items.filter(showStudyItem);
+  const size = 12;
+  const pages = Math.max(1, Math.ceil(visible.length / size));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * size;
+  function updateSummary() {
+    const done = items.filter(({ url }) => reviewed.has(url)).length;
+    elements.studySummary.textContent = `${done} of ${items.length} reviewed · ${visible.length} to export`;
+  }
+  updateSummary();
+  elements.export.disabled = !visible.length;
+  if (!visible.length) {
+    renderEmptyVisualization(items.length
+      ? "All links reviewed. Turn off Hide reviewed to revisit them."
+      : "No links for this source. Try another source or remove a filter.");
+    return;
+  }
+  const list = createElement("div", { className: "study-links" });
+  const source = elements.source.selectedOptions[0].textContent;
+  for (const { company, url } of visible.slice(start, start + size)) {
+    const card = createElement("article");
+    const title = createElement("h3");
+    const profile = createElement("a", { text: company.name });
+    profile.href = companyPageUrl(company.id);
+    title.append(profile);
+    const link = createElement("a", { className: "study-link", text: `${new URL(url).hostname.replace(/^www\./, "")} ↗` });
+    link.href = url;
+    link.rel = "noreferrer";
+    link.target = "_blank";
+    link.setAttribute("aria-label", `${company.name}: ${source}, opens in a new tab`);
+    const label = createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.setAttribute("aria-label", `Reviewed ${company.name} ${source}`);
+    check.checked = reviewed.has(url);
+    check.onchange = () => {
+      if (check.checked) reviewed.add(url);
+      else reviewed.delete(url);
+      try {
+        localStorage.setItem(studyKey, JSON.stringify([...reviewed]));
+      } catch {
+        elements.storage.hidden = false;
+        elements.storage.textContent = "Progress is temporary. Download your checklist before leaving.";
+      }
+      if (elements.unread.checked) {
+        const index = Array.from(list.children).indexOf(card);
+        renderStudy(current);
+        const checks = elements.visualizationHost.querySelectorAll(".study-links input");
+        (checks[index] || checks[checks.length - 1] || elements.unread).focus();
+      } else updateSummary();
+    };
+    label.append(check, " Reviewed");
+    card.append(title, createElement("p", { text: company.tags.join(" · ") }), link, label);
+    list.append(card);
+  }
+  elements.visualizationHost.replaceChildren(list);
+  if (pages > 1) {
+    const navigation = createElement("div", { className: "study-pages" });
+    function pageButton(label, target) {
+      const button = createElement("button", { className: "secondary-button secondary-button--small", text: label });
+      button.type = "button";
+      button.disabled = target < 1 || target > pages;
+      button.onclick = () => {
+        renderStudy(target);
+        const first = elements.visualizationHost.querySelector("h3 a");
+        first.focus({ preventScroll: true });
+        elements.studyTools.scrollIntoView({ block: "start" });
+      };
+      return button;
+    }
+    navigation.append(pageButton("Previous", current - 1), `Page ${current} of ${pages}`, pageButton("Next", current + 1));
+    elements.visualizationHost.append(navigation);
+  }
+}
+
+function exportStudy() {
+  const lines = [`# ${elements.source.selectedOptions[0].textContent}`, ""];
+  for (const { company, url } of studyItems().filter(showStudyItem)) {
+    lines.push(`- [${reviewed.has(url) ? "x" : " "}] [${company.name}](<${url}>) — ${company.tags.join(", ")}`);
+  }
+  const download = document.createElement("a");
+  download.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/markdown" }));
+  download.download = `companies-${elements.source.value}.md`;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(download.href), 1000);
 }
 
 function renderCompareTable() {
@@ -513,12 +653,14 @@ function renderCompareTable() {
   thead.append(headerRow);
 
   getSortedCompanies().forEach((company) => {
-    const row = document.createElement("tr");
-    row.dataset.companyId = company.id;
-    row.setAttribute("aria-selected", String(company.id === state.selectedCompanyId));
-    if (company.id === state.selectedCompanyId) {
-      row.classList.add("compare-row--selected");
+    const cached = compareRows.get(company);
+    if (cached) {
+      tbody.append(cached);
+      return;
     }
+    const row = document.createElement("tr");
+    compareRows.set(company, row);
+    row.dataset.companyId = company.id;
     row.addEventListener("click", () => {
       state.selectedCompanyId = company.id;
       renderDetails();
@@ -569,6 +711,7 @@ function renderCompareTable() {
   table.append(thead, tbody);
   wrapper.append(table);
   elements.visualizationHost.append(wrapper);
+  updateCompareSelectionState();
   updateBreadcrumb();
 }
 
@@ -1085,7 +1228,12 @@ function renderDetails() {
 
   const profileButton = createPrimaryLink(companyPageUrl(company.id), "View Full Profile", { external: false });
   const tags = createElement("div", { className: "tag-list" });
-  company.tags.forEach((tag) => tags.append(createElement("span", { className: "tag", text: tag })));
+  company.tags.forEach(tag => {
+    const link = createElement("a", { className: "tag", text: tag });
+    link.href = `?view=study&tag=${encodeURIComponent(tag)}#viz-heading`;
+    link.setAttribute("aria-label", `Study companies tagged ${tag}`);
+    tags.append(link);
+  });
 
   elements.detailsPanel.replaceChildren(hero, profileButton, facts, createSection("Official links", links), createSection("Field tags", tags), sourceSection);
 }
