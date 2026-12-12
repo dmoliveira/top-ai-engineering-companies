@@ -16,6 +16,7 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 - D3.js treemap for denser category scanning
 - multi-word search by company, headquarters, CEO, or skill
 - sortable comparison table with shareable filters and selection; phones start here and load D3 only for charts
+- Compare switches to labeled cards in narrow panels. **Compare all picks** brings a group together across searches. **Download CSV** includes the filtered companies in sort order, with all sub-types, tags, official URLs and verification dates.
 - **Study links** view for engineering blogs, AI research and careers. Track reviewed URLs locally, hide completed links or download the filtered list as a Markdown checklist.
 - Choose **All resources** to combine sources without repeating shared blogs. **First unread** jumps across pages. The address remembers the study page and filters; reading progress stays in your browser and syncs across tabs.
 - **Pick** companies across different searches, use **Only picks** in any view or open **Study all picks** to see the full group’s resources. The address carries the group. In Compare, focus a row and use the arrow keys, Home or End to move through the sorted table.

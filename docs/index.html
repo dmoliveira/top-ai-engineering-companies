@@ -107,12 +107,18 @@
           <section class="status-row" id="picks" aria-label="Company picks" hidden>
             <strong id="pick-count" role="status"></strong>
             <label><input type="checkbox" id="picks-only"> Only picks</label>
+            <button class="secondary-button secondary-button--small" type="button" id="compare-picks">Compare all picks</button>
             <button class="secondary-button secondary-button--small" type="button" id="study-picks">Study all picks</button>
             <button class="secondary-button secondary-button--small" type="button" id="clear-picks">Clear picks</button>
             <span>Copy the page address to share these picks.</span>
             <div id="picked-names" class="active-filters" role="group" aria-label="Remove a company from picks"></div>
           </section>
           <p id="chart-status" role="status" hidden></p>
+          <div id="compare-tools" class="status-row" hidden>
+            <label>Sort by <select id="compare-sort"></select></label>
+            <button type="button" class="secondary-button secondary-button--small" id="compare-direction">Ascending ↑</button>
+            <button type="button" class="secondary-button secondary-button--small" id="compare-export">Download CSV</button>
+          </div>
           <div id="study-tools" class="status-row" hidden>
             <label>Source
               <select id="study-source">

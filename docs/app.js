@@ -48,6 +48,10 @@ const elements = {
   picks: document.getElementById("picks"),
   pickedNames: document.getElementById("picked-names"),
   picksOnly: document.getElementById("picks-only"),
+  compareTools: document.getElementById("compare-tools"),
+  sort: document.getElementById("compare-sort"),
+  direction: document.getElementById("compare-direction"),
+  exportCsv: document.getElementById("compare-export"),
   studyTools: document.getElementById("study-tools"),
   source: document.getElementById("study-source"),
   unread: document.getElementById("study-unread"),
@@ -115,6 +119,18 @@ document.getElementById("study-picks").onclick = () => {
   resetFilters(true);
   elements.source.focus();
 };
+document.getElementById("compare-picks").onclick = () => {
+  state.viewMode = "compare";
+  updateViewModeUI();
+  resetFilters(true);
+  elements.visualizationHost.querySelector("tbody tr")?.focus();
+};
+for (const [key, label] of columns) {
+  if (key !== "actions") elements.sort.add(new Option(label, key));
+}
+elements.sort.onchange = () => toggleSort(elements.sort.value);
+elements.direction.onclick = () => toggleSort(state.sortKey);
+elements.exportCsv.onclick = exportComparison;
 elements.source.addEventListener("change", () => renderStudy());
 elements.unread.addEventListener("change", () => renderStudy());
 elements.undo.onclick = () => {
@@ -570,6 +586,7 @@ function updateViewModeUI() {
   const isRadial = state.viewMode === "radial";
   const isTreemap = state.viewMode === "treemap";
   const isStudy = state.viewMode === "study";
+  elements.compareTools.hidden = state.viewMode !== "compare";
   elements.studyTools.hidden = !isStudy;
   elements.storage.hidden = !isStudy || !elements.storage.textContent;
   if (!isChart()) elements.chartStatus.hidden = true;
@@ -801,8 +818,32 @@ function exportStudy() {
   setTimeout(() => URL.revokeObjectURL(download.href), 1000);
 }
 
+function exportComparison() {
+  const fields = [
+    ...columns.filter(([key]) => key !== "actions"),
+    ["ceo", "CEO"], ["tags", "Field tags"], ["website_url", "Website"],
+    ["engineering_blog_url", "Engineering blog"], ["ai_blog_url", "AI & research"],
+    ["careers_url", "Careers"], ["last_verified_at", "Last verified"]
+  ];
+  const rows = [fields.map(([, label]) => label)];
+  for (const company of getSortedCompanies()) {
+    rows.push(fields.map(([key]) => Array.isArray(company[key]) ? company[key].join("; ") : company[key]));
+  }
+  const quote = value => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const csv = rows.map(row => row.map(quote).join(",")).join("\r\n");
+  const download = document.createElement("a");
+  download.href = URL.createObjectURL(new Blob(["\ufeff", csv, "\r\n"], { type: "text/csv;charset=utf-8" }));
+  download.download = "company-comparison.csv";
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+}
+
 function renderCompareTable() {
   radialScene = null;
+  elements.sort.value = state.sortKey;
+  elements.direction.textContent = state.sortDirection === "asc" ? "Ascending ↑" : "Descending ↓";
+  elements.exportCsv.disabled = !state.filteredCompanies.length;
+  elements.exportCsv.textContent = `Download CSV (${state.filteredCompanies.length})`;
   elements.visualizationHost.replaceChildren();
   if (!state.filteredCompanies.length) {
     renderEmptyVisualization("No companies match the current filters.");
@@ -823,7 +864,10 @@ function renderCompareTable() {
       const button = createElement("button", { className: "table-sort-button", text: label });
       button.type = "button";
       button.dataset.sort = key;
-      button.addEventListener("click", () => toggleSort(key));
+      button.addEventListener("click", () => {
+        toggleSort(key);
+        elements.visualizationHost.querySelector(`[data-sort="${key}"]`).focus();
+      });
       th.setAttribute("aria-sort", state.sortKey === key ? (state.sortDirection === "asc" ? "ascending" : "descending") : "none");
       if (state.sortKey === key) {
         button.append(document.createTextNode(state.sortDirection === "asc" ? " ↑" : " ↓"));
@@ -883,6 +927,7 @@ function renderCompareTable() {
       compareCell(company.employee_count_bucket)
     );
     row.firstElementChild.append(pickButton(company));
+    for (let i = 1; i < row.cells.length; i++) row.cells[i].dataset.label = columns[i][1];
 
     const actionCell = document.createElement("td");
     const actions = createElement("div", { className: "compare-row-actions" });
@@ -891,6 +936,7 @@ function renderCompareTable() {
     pageLink.href = companyPageUrl(company.id);
     pageLink.className = "pill";
     pageLink.textContent = "Profile";
+    pageLink.setAttribute("aria-label", `Profile: ${company.name}`);
     pageLink.addEventListener("click", (event) => event.stopPropagation());
     const siteLink = document.createElement("a");
     siteLink.href = company.website_url;
@@ -898,6 +944,7 @@ function renderCompareTable() {
     siteLink.rel = "noreferrer";
     siteLink.className = "pill";
     siteLink.textContent = "Website";
+    siteLink.setAttribute("aria-label", `Website: ${company.name} (opens in a new tab)`);
     siteLink.addEventListener("click", (event) => event.stopPropagation());
     actions.append(pageLink, siteLink);
     actionCell.append(actions);
@@ -938,7 +985,6 @@ function toggleSort(key) {
   }
   renderVisualization(state.currentRoot);
   syncUrl();
-  elements.visualizationHost.querySelector(`[data-sort="${key}"]`).focus();
 }
 
 function getSortedCompanies() {

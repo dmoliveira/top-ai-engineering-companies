@@ -544,7 +544,9 @@ p {
 #study-tools { gap: .6rem 1.1rem; scroll-margin-top: 6rem; }
 .study-pages { display: flex; align-items: center; justify-content: center; gap: .45rem; flex-wrap: wrap; padding: .5rem .3rem 1rem; font-size: .9rem; }
 #study-tools label, .study-links label { display: flex; align-items: center; gap: .45rem; min-height: 42px; cursor: pointer; }
-#study-tools select { min-width: 0; max-width: 100%; background: var(--bg-interactive); color: var(--text); padding: .55rem; border-radius: 10px; border: 1px solid var(--border-strong); }
+#study-tools select, #compare-sort { min-width: 0; max-width: 100%; background: var(--bg-interactive); color: var(--text); padding: .55rem; border-radius: 10px; border: 1px solid var(--border-strong); }
+#compare-tools label { display: flex; align-items: center; max-width: 100%; gap: .5rem; }
+#compare-tools :is(select, button) { min-height: 44px; }
 #study-tools input, .study-links input { accent-color: #65e7c0; width: 1.2rem; height: 1.2rem; cursor: pointer; }
 #study-summary, .study-links p { font-size: .88rem; color: var(--muted); }
 .study-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; padding: .85rem; }
@@ -611,6 +613,7 @@ p {
 }
 
 .compare-table-wrap {
+  container-type: inline-size;
   overflow: auto;
   scroll-padding-top: 5.5rem;
   max-height: 720px;
@@ -673,6 +676,22 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+@container (max-width: 45rem) {
+  .compare-table, .compare-table tbody { display: block; }
+  .compare-table thead { display: none; }
+  .compare-table tbody tr { display: grid; padding: .65rem; gap: .3rem; border-bottom: 2px solid var(--border-strong); }
+  .compare-table tbody tr:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+  .compare-table tbody tr td, .compare-table tbody td:first-child {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    padding: .23rem .3rem; border: 0; overflow-wrap: anywhere; text-align: right;
+    position: static; max-width: none;
+  }
+  .compare-table tbody td:first-child { flex-wrap: wrap; border-radius: .6rem; font-size: 1rem; text-align: left; }
+  .compare-table .compare-company-cell .pick-company { margin: 0; min-height: 42px; }
+  .compare-table td[data-label]::before { content: attr(data-label); text-align: left; font-size: .83rem; color: var(--muted); flex: none; }
+  .compare-row-actions a { min-height: 42px; }
 }
 
 .viz-footer {
