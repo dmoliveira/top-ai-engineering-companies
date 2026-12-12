@@ -27,6 +27,7 @@ const searchIndex = new Map();
 const compareRows = new WeakMap();
 const studyKey = "company-study-links-v1";
 const reviewed = new Set();
+let lastReview = null;
 const studyIndex = new Map();
 const studyPageSize = 12;
 const sources = new Map([
@@ -47,11 +48,13 @@ const elements = {
   activeFilters: document.getElementById("active-filters"),
   quickSearch: document.getElementById("quick-search"),
   picks: document.getElementById("picks"),
+  pickedNames: document.getElementById("picked-names"),
   picksOnly: document.getElementById("picks-only"),
   studyTools: document.getElementById("study-tools"),
   source: document.getElementById("study-source"),
   unread: document.getElementById("study-unread"),
   resume: document.getElementById("study-resume"),
+  undo: document.getElementById("study-undo"),
   export: document.getElementById("study-export"),
   studySummary: document.getElementById("study-summary"),
   storage: document.getElementById("study-storage"),
@@ -116,6 +119,18 @@ document.getElementById("study-picks").onclick = () => {
 };
 elements.source.addEventListener("change", () => renderStudy());
 elements.unread.addEventListener("change", () => renderStudy());
+elements.undo.onclick = () => {
+  if (!lastReview) return;
+  const { item, checked } = lastReview;
+  loadReviews();
+  if (reviewed.has(item.url) === checked) saveReview(item.url, !checked);
+  lastReview = null;
+  elements.undo.hidden = true;
+  const index = studyItems().filter(showStudyItem).findIndex(entry => entry.url === item.url);
+  renderStudy(index < 0 ? state.studyPage : 1 + Math.floor(index / studyPageSize));
+  const checks = elements.visualizationHost.querySelectorAll(".study-links input");
+  (checks[index % studyPageSize] || elements.unread).focus();
+};
 elements.resume.addEventListener("click", () => {
   const index = studyItems().filter(showStudyItem).findIndex(item => !reviewed.has(item.url));
   if (index < 0) return;
@@ -258,6 +273,29 @@ function syncPicks() {
   elements.picks.hidden = !count;
   document.getElementById("pick-count").textContent = `${count} ${count === 1 ? "company" : "companies"} picked`;
   document.querySelectorAll(".pick-company").forEach(syncPickButton);
+  const names = elements.pickedNames;
+  names.replaceChildren();
+  for (const company of state.companies) {
+    if (!state.picks.has(company.id)) continue;
+    const remove = createElement("button", { className: "filter-chip", text: `${company.name} ×` });
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove ${company.name} from picks`);
+    remove.onclick = () => {
+      const index = Array.from(names.children).indexOf(remove);
+      togglePick(company);
+      (names.children[index] || names.lastElementChild || elements.quickSearch).focus();
+    };
+    names.append(remove);
+  }
+}
+
+function togglePick(company) {
+  if (!state.picks.delete(company.id)) state.picks.add(company.id);
+  syncPicks();
+  if (elements.picksOnly.checked) {
+    if (!state.picks.size) elements.picksOnly.checked = false;
+    applyFilters(state.studyPage);
+  } else syncUrl();
 }
 
 function syncPickButton(button) {
@@ -275,15 +313,10 @@ function pickButton(company) {
   syncPickButton(button);
   button.onclick = event => {
     event.stopPropagation();
-    if (!state.picks.delete(company.id)) state.picks.add(company.id);
-    syncPicks();
-    if (elements.picksOnly.checked) {
-      if (!state.picks.size) elements.picksOnly.checked = false;
-      applyFilters(state.studyPage);
-      (state.picks.size ? elements.picksOnly : elements.quickSearch).focus();
-    } else {
-      syncUrl();
-    }
+    const focused = document.activeElement === button;
+    togglePick(company);
+    if (!button.isConnected) (state.picks.size ? elements.picksOnly : elements.quickSearch).focus();
+    else if (focused && document.activeElement !== button) button.focus({ preventScroll: true });
   };
   return button;
 }
@@ -609,8 +642,24 @@ function loadReviews() {
   } catch { /* The checklist also works in memory. */ }
 }
 
+function saveReview(url, checked) {
+  if (checked) reviewed.add(url);
+  else reviewed.delete(url);
+  try {
+    localStorage.setItem(studyKey, JSON.stringify([...reviewed]));
+  } catch {
+    elements.storage.hidden = false;
+    elements.storage.textContent = "Progress is temporary. Download your checklist before leaving.";
+  }
+}
+
 function refreshReviews() {
   loadReviews();
+  if (lastReview && reviewed.has(lastReview.item.url) !== lastReview.checked) {
+    lastReview = null;
+    if (document.activeElement === elements.undo) elements.unread.focus();
+    elements.undo.hidden = true;
+  }
   if (state.viewMode !== "study" || !state.companies.length) return;
   const active = document.activeElement;
   const card = active.closest(".study-links article");
@@ -618,7 +667,9 @@ function refreshReviews() {
   const selector = active.matches("input") ? "input" : active.matches(".study-link") ? ".study-link"
     : active.matches(".pick-company") ? ".pick-company" : "h3 a";
   renderStudy(state.studyPage);
-  if (card) {
+  if (card && active.isConnected) {
+    if (active !== document.activeElement) active.focus({ preventScroll: true });
+  } else if (card) {
     const controls = elements.visualizationHost.querySelectorAll(`.study-links ${selector}`);
     (controls[focusIndex] || controls[controls.length - 1] || elements.unread).focus({ preventScroll: true });
   }
@@ -650,6 +701,41 @@ function showStudyItem({ url }) {
   return !elements.unread.checked || !reviewed.has(url);
 }
 
+function studyCard(item) {
+  const { company, url, source } = item;
+  const card = createElement("article");
+  const title = createElement("h3");
+  const profile = createElement("a", { text: company.name });
+  profile.href = companyPageUrl(company.id);
+  title.append(profile);
+  const domain = new URL(url).hostname.replace(/^www\./, "");
+  const link = createElement("a", { className: "study-link", text: `${source} · ${domain} ↗` });
+  link.href = url;
+  link.rel = "noreferrer";
+  link.target = "_blank";
+  link.setAttribute("aria-label", `${company.name}: ${source}, opens in a new tab`);
+  const label = createElement("label");
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.setAttribute("aria-label", `Reviewed ${company.name} ${source}`);
+  check.onchange = () => {
+    const index = Array.from(card.parentNode.children).indexOf(card);
+    lastReview = { item, checked: check.checked };
+    saveReview(url, check.checked);
+    elements.undo.textContent = `Undo: ${company.name} · ${source}`;
+    elements.undo.hidden = false;
+    renderStudy(state.studyPage);
+    if (!card.isConnected) {
+      const checks = elements.visualizationHost.querySelectorAll(".study-links input");
+      (checks[index] || checks[checks.length - 1] || elements.undo).focus();
+    }
+  };
+  label.append(check, " Reviewed");
+  const pick = pickButton(company);
+  card.append(title, createElement("p", { text: company.tags.join(" · ") }), link, label, pick);
+  return { card, check, pick };
+}
+
 function renderStudy(page = 1) {
   radialScene = null;
   updateBreadcrumb();
@@ -661,12 +747,9 @@ function renderStudy(page = 1) {
   state.studyPage = current;
   syncUrl();
   const start = (current - 1) * size;
-  function updateSummary() {
-    const done = items.filter(({ url }) => reviewed.has(url)).length;
-    elements.resume.disabled = done === items.length;
-    elements.studySummary.textContent = `${done} of ${items.length} reviewed · ${visible.length} to export`;
-  }
-  updateSummary();
+  const done = items.filter(({ url }) => reviewed.has(url)).length;
+  elements.resume.disabled = done === items.length;
+  elements.studySummary.textContent = `${done} of ${items.length} reviewed · ${visible.length} to export`;
   elements.export.disabled = !visible.length;
   if (!visible.length) {
     renderEmptyVisualization(items.length
@@ -674,44 +757,20 @@ function renderStudy(page = 1) {
       : "No links for this source. Try another source or remove a filter.");
     return;
   }
+  const cards = visible.slice(start, start + size).map(item => {
+    item.controls ??= studyCard(item);
+    const { card, check, pick } = item.controls;
+    check.checked = reviewed.has(item.url);
+    syncPickButton(pick);
+    return card;
+  });
+  const existing = elements.visualizationHost.querySelector(".study-links");
+  const pagination = `${current}/${pages}`;
+  if (existing?.dataset.pagination === pagination && existing.children.length === cards.length &&
+      cards.every((card, index) => existing.children[index] === card)) return;
   const list = createElement("div", { className: "study-links" });
-  for (const { company, url, source } of visible.slice(start, start + size)) {
-    const card = createElement("article");
-    const title = createElement("h3");
-    const profile = createElement("a", { text: company.name });
-    profile.href = companyPageUrl(company.id);
-    title.append(profile);
-    const domain = new URL(url).hostname.replace(/^www\./, "");
-    const link = createElement("a", { className: "study-link", text: `${source} · ${domain} ↗` });
-    link.href = url;
-    link.rel = "noreferrer";
-    link.target = "_blank";
-    link.setAttribute("aria-label", `${company.name}: ${source}, opens in a new tab`);
-    const label = createElement("label");
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.setAttribute("aria-label", `Reviewed ${company.name} ${source}`);
-    check.checked = reviewed.has(url);
-    check.onchange = () => {
-      if (check.checked) reviewed.add(url);
-      else reviewed.delete(url);
-      try {
-        localStorage.setItem(studyKey, JSON.stringify([...reviewed]));
-      } catch {
-        elements.storage.hidden = false;
-        elements.storage.textContent = "Progress is temporary. Download your checklist before leaving.";
-      }
-      if (elements.unread.checked) {
-        const index = Array.from(list.children).indexOf(card);
-        renderStudy(current);
-        const checks = elements.visualizationHost.querySelectorAll(".study-links input");
-        (checks[index] || checks[checks.length - 1] || elements.unread).focus();
-      } else updateSummary();
-    };
-    label.append(check, " Reviewed");
-    card.append(title, createElement("p", { text: company.tags.join(" · ") }), link, label, pickButton(company));
-    list.append(card);
-  }
+  list.dataset.pagination = pagination;
+  list.append(...cards);
   elements.visualizationHost.replaceChildren(list);
   if (pages > 1) {
     const navigation = createElement("div", { className: "study-pages" });

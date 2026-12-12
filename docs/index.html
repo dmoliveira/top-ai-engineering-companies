@@ -110,6 +110,7 @@
             <button class="secondary-button secondary-button--small" type="button" id="study-picks">Study all picks</button>
             <button class="secondary-button secondary-button--small" type="button" id="clear-picks">Clear picks</button>
             <span>Copy the page address to share these picks.</span>
+            <div id="picked-names" class="active-filters" role="group" aria-label="Remove a company from picks"></div>
           </section>
           <p id="chart-status" role="status" hidden></p>
           <div id="study-tools" class="status-row" hidden>
@@ -124,6 +125,7 @@
             <label><input id="study-unread" type="checkbox"> Hide reviewed</label>
             <button type="button" class="secondary-button secondary-button--small" id="study-resume">First unread</button>
             <button type="button" class="secondary-button secondary-button--small" id="study-export">Export list</button>
+            <button type="button" class="secondary-button secondary-button--small" id="study-undo" hidden></button>
             <span id="study-summary" role="status"></span>
           </div>
           <p id="study-storage" role="status" hidden></p>
