@@ -104,6 +104,13 @@
             <a id="inspect-selection" href="#details-heading" hidden>View details</a>
           </div>
           <div id="active-filters" class="active-filters"></div>
+          <section class="status-row" id="picks" aria-label="Company picks" hidden>
+            <strong id="pick-count" role="status"></strong>
+            <label><input type="checkbox" id="picks-only"> Only picks</label>
+            <button class="secondary-button secondary-button--small" type="button" id="study-picks">Study all picks</button>
+            <button class="secondary-button secondary-button--small" type="button" id="clear-picks">Clear picks</button>
+            <span>Copy the page address to share these picks.</span>
+          </section>
           <p id="chart-status" role="status" hidden></p>
           <div id="study-tools" class="status-row" hidden>
             <label>Source

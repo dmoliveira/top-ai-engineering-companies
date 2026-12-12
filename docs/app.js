@@ -5,6 +5,7 @@ const state = {
   filteredCompanies: [],
   currentRoot: null,
   selectedCompanyId: null,
+  picks: new Set(),
   viewMode: "radial",
   studyPage: 1,
   radialScale: 1,
@@ -45,6 +46,8 @@ const elements = {
   activeSummary: document.getElementById("active-summary"),
   activeFilters: document.getElementById("active-filters"),
   quickSearch: document.getElementById("quick-search"),
+  picks: document.getElementById("picks"),
+  picksOnly: document.getElementById("picks-only"),
   studyTools: document.getElementById("study-tools"),
   source: document.getElementById("study-source"),
   unread: document.getElementById("study-unread"),
@@ -95,7 +98,22 @@ let filtersCollapsed = false;
 let loadingCharts = false;
 let searchFrame = null;
 
-document.getElementById("reset-filters").addEventListener("click", resetFilters);
+document.getElementById("reset-filters").addEventListener("click", () => resetFilters());
+elements.picksOnly.onchange = () => applyFilters();
+document.getElementById("clear-picks").onclick = () => {
+  state.picks.clear();
+  elements.picksOnly.checked = false;
+  syncPicks();
+  applyFilters();
+  elements.quickSearch.focus();
+};
+document.getElementById("study-picks").onclick = () => {
+  state.viewMode = "study";
+  elements.source.value = "all";
+  updateViewModeUI();
+  resetFilters(true);
+  elements.source.focus();
+};
 elements.source.addEventListener("change", () => renderStudy());
 elements.unread.addEventListener("change", () => renderStudy());
 elements.resume.addEventListener("click", () => {
@@ -138,7 +156,7 @@ for (const input of [inputs.search, elements.quickSearch]) {
   input.addEventListener("input", () => {
     state.filters.search = input.value;
     cancelAnimationFrame(searchFrame);
-    searchFrame = requestAnimationFrame(() => applyFilters());
+    searchFrame = requestAnimationFrame(() => applyFilters(1, true));
   });
 }
 
@@ -181,6 +199,12 @@ async function init() {
   populateFilters(companies);
   updateHeroStats(companies);
   const params = new URLSearchParams(location.search);
+  const known = new Set(companies.map(company => company.id));
+  for (const id of (params.get("picks") || "").split(",")) {
+    if (known.has(id)) state.picks.add(id);
+  }
+  elements.picksOnly.checked = state.picks.size > 0 && params.get("only") === "1";
+  syncPicks();
   for (const [key, input] of Object.entries(inputs)) {
     const value = params.get(key);
     if (value && (key === "search" || Array.from(input.options).some(option => option.value === value))) {
@@ -207,6 +231,7 @@ function syncUrl() {
   if (!state.companies.length) return;
   const url = new URL(location.href);
   const values = { ...state.filters, company: state.selectedCompanyId, view: state.viewMode,
+    picks: [...state.picks].join(","), only: elements.picksOnly.checked ? "1" : "",
     source: state.viewMode === "study" ? elements.source.value : "",
     unread: state.viewMode === "study" && elements.unread.checked ? "1" : "",
     page: state.viewMode === "study" && state.studyPage > 1 ? String(state.studyPage) : "",
@@ -219,12 +244,48 @@ function syncUrl() {
   if (url.href !== location.href) history.replaceState(history.state, "", url);
 }
 
-function resetFilters() {
+function resetFilters(onlyPicks = false) {
   state.filters = { search: "", country: "", businessType: "", subType: "", tag: "" };
+  elements.picksOnly.checked = onlyPicks;
   elements.unread.checked = false;
   state.radialScale = 1;
   syncInputs();
   applyFilters();
+}
+
+function syncPicks() {
+  const count = state.picks.size;
+  elements.picks.hidden = !count;
+  document.getElementById("pick-count").textContent = `${count} ${count === 1 ? "company" : "companies"} picked`;
+  document.querySelectorAll(".pick-company").forEach(syncPickButton);
+}
+
+function syncPickButton(button) {
+  const picked = state.picks.has(button.dataset.id);
+  if (button.getAttribute("aria-pressed") === String(picked)) return;
+  button.setAttribute("aria-pressed", String(picked));
+  button.textContent = picked ? "✓ Picked" : "+ Pick";
+}
+
+function pickButton(company) {
+  const button = createElement("button", { className: "pick-company" });
+  button.type = "button";
+  button.dataset.id = company.id;
+  button.setAttribute("aria-label", `Pick ${company.name}`);
+  syncPickButton(button);
+  button.onclick = event => {
+    event.stopPropagation();
+    if (!state.picks.delete(company.id)) state.picks.add(company.id);
+    syncPicks();
+    if (elements.picksOnly.checked) {
+      if (!state.picks.size) elements.picksOnly.checked = false;
+      applyFilters(state.studyPage);
+      (state.picks.size ? elements.picksOnly : elements.quickSearch).focus();
+    } else {
+      syncUrl();
+    }
+  };
+  return button;
 }
 
 function clearSelection() {
@@ -281,15 +342,15 @@ function uniqueSorted(values) {
   return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-function applyFilters(studyPage = 1) {
+function applyFilters(studyPage = 1, searchOnly = false) {
   if (!state.companies.length) return;
-  state.studyPage = studyPage;
   cancelAnimationFrame(searchFrame);
   const { search, country, businessType, subType, tag } = state.filters;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 
-  state.filteredCompanies = state.companies.filter((company) => {
+  const matches = state.companies.filter((company) => {
     return (
+      (!elements.picksOnly.checked || state.picks.has(company.id)) &&
       words.every(word => searchIndex.get(company.id).includes(word)) &&
       (!country || company.country === country) &&
       (!businessType || company.business_type === businessType) &&
@@ -298,14 +359,22 @@ function applyFilters(studyPage = 1) {
     );
   });
 
+  const changed = matches.length !== state.filteredCompanies.length ||
+    matches.some((company, index) => company !== state.filteredCompanies[index]);
+  syncInputs();
+  renderActiveFilterChips();
+  if (searchOnly && !changed && studyPage === state.studyPage) {
+    syncUrl();
+    return;
+  }
+  state.studyPage = studyPage;
+  state.filteredCompanies = matches;
   if (state.selectedCompanyId !== null && !state.filteredCompanies.some((company) => company.id === state.selectedCompanyId)) {
     state.selectedCompanyId = null;
   }
 
-  state.currentRoot = null;
-  syncInputs();
+  if (changed) state.currentRoot = null;
   renderSummary();
-  renderActiveFilterChips();
   renderLegend();
   renderVisualization(state.currentRoot);
   renderDetails();
@@ -468,7 +537,7 @@ function updateViewModeUI() {
     ? "Reviews are saved by web address in this browser. Export all matching links as a Markdown checklist."
     : isRadial || isTreemap
     ? "Click on any category or company node to see detailed information."
-    : "Select a row to inspect details, sort columns to compare companies, or open profile links.";
+    : "Select a row to inspect details. Use ↑ and ↓ to move between rows, or pick companies to study together.";
   viewButtons.forEach((button) => {
     const active = button.dataset.viewMode === state.viewMode;
     button.classList.toggle("is-active", active);
@@ -546,7 +615,8 @@ function refreshReviews() {
   const active = document.activeElement;
   const card = active.closest(".study-links article");
   const focusIndex = card ? Array.from(card.parentNode.children).indexOf(card) : -1;
-  const selector = active.matches("input") ? "input" : active.matches(".study-link") ? ".study-link" : "h3 a";
+  const selector = active.matches("input") ? "input" : active.matches(".study-link") ? ".study-link"
+    : active.matches(".pick-company") ? ".pick-company" : "h3 a";
   renderStudy(state.studyPage);
   if (card) {
     const controls = elements.visualizationHost.querySelectorAll(`.study-links ${selector}`);
@@ -639,7 +709,7 @@ function renderStudy(page = 1) {
       } else updateSummary();
     };
     label.append(check, " Reviewed");
-    card.append(title, createElement("p", { text: company.tags.join(" · ") }), link, label);
+    card.append(title, createElement("p", { text: company.tags.join(" · ") }), link, label, pickButton(company));
     list.append(card);
   }
   elements.visualizationHost.replaceChildren(list);
@@ -714,6 +784,7 @@ function renderCompareTable() {
   getSortedCompanies().forEach((company) => {
     const cached = compareRows.get(company);
     if (cached) {
+      syncPickButton(cached.querySelector(".pick-company"));
       tbody.append(cached);
       return;
     }
@@ -731,6 +802,14 @@ function renderCompareTable() {
     row.setAttribute("role", "row");
     row.addEventListener("keydown", (event) => {
       if (event.target !== row) return;
+      if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const target = event.key === "Home" ? row.parentElement.firstElementChild
+          : event.key === "End" ? row.parentElement.lastElementChild
+          : event.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+        target?.focus();
+        return;
+      }
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         row.click();
@@ -746,6 +825,7 @@ function renderCompareTable() {
       compareCell(String(company.founded_year)),
       compareCell(company.employee_count_bucket)
     );
+    row.firstElementChild.append(pickButton(company));
 
     const actionCell = document.createElement("td");
     const actions = createElement("div", { className: "compare-row-actions" });
@@ -1174,7 +1254,7 @@ function getSelectedPathKeys(root) {
 }
 
 function updateBreadcrumb() {
-  const parts = ["All companies"];
+  const parts = [elements.picksOnly.checked ? "Picked companies" : "All companies"];
   if (state.filters.businessType) parts.push(state.filters.businessType);
   if (state.filters.subType) parts.push(state.filters.subType);
   const selected = state.companies.find((company) => company.id === state.selectedCompanyId);
@@ -1294,7 +1374,7 @@ function renderDetails() {
     tags.append(link);
   });
 
-  elements.detailsPanel.replaceChildren(hero, profileButton, facts, createSection("Official links", links), createSection("Field tags", tags), sourceSection);
+  elements.detailsPanel.replaceChildren(hero, pickButton(company), profileButton, facts, createSection("Official links", links), createSection("Field tags", tags), sourceSection);
 }
 
 function renderRelatedCompanies() {
