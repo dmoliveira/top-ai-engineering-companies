@@ -90,7 +90,7 @@
           <div class="panel-header">
             <div>
               <p class="eyebrow">Explore Companies</p>
-              <h2 id="viz-heading">Interactive company explorer</h2>
+              <h2 id="viz-heading" tabindex="-1">Interactive company explorer</h2>
               <p class="panel-subtitle" id="viz-subtitle">Interactive radial tree • Click nodes to explore</p>
             </div>
             <div class="viz-controls">
@@ -104,6 +104,7 @@
           </div>
 
           <div class="status-row">
+            <button type="button" class="secondary-button secondary-button--small" id="find-company" aria-controls="filters-body">Search &amp; filter</button>
             <div id="active-filters" class="active-filters" aria-live="polite"></div>
           </div>
 
@@ -116,6 +117,7 @@
               <button id="zoom-in" class="utility-button" type="button" aria-label="Zoom in">+</button>
             </div>
             <p class="viz-helper" id="viz-helper">Click on any category or company node to see detailed information.</p>
+            <a id="inspect-selection" href="#details-heading" hidden>View details</a>
           </div>
         </section>
 
@@ -172,9 +174,10 @@
               <div id="legend" class="legend" aria-label="Visualization legend"></div>
             </div>
 
-            <div class="results-card">
-              <strong id="result-count">—</strong>
-              <p id="active-summary" class="active-summary" aria-live="polite">Loading company directory…</p>
+          <div class="results-card">
+            <strong id="result-count">—</strong>
+            <p id="active-summary" class="active-summary" aria-live="polite">Loading company directory…</p>
+            <a href="#viz-heading">Back to results</a>
             </div>
 
             <div class="tip-card">
@@ -189,13 +192,14 @@
               <div class="panel-header panel-header--tight">
                 <div>
                   <p class="eyebrow">Selected Company</p>
-                  <h2 id="details-heading">Inspector</h2>
+                  <h2 id="details-heading" tabindex="-1">Inspector</h2>
                 </div>
                 <button id="clear-selection" class="secondary-button secondary-button--small" type="button">Clear</button>
               </div>
               <div id="details-panel" class="details-panel">
                 <p class="empty-state">Click a company node or tile to inspect core facts, official engineering blogs, AI blogs, and career links.</p>
               </div>
+              <a href="#viz-heading">Back to explorer</a>
             </section>
 
             <section class="related-card panel-card" aria-labelledby="related-heading">

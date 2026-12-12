@@ -25,6 +25,7 @@ const elements = {
   visualizationHost: document.getElementById("visualization"),
   breadcrumb: document.getElementById("breadcrumb"),
   detailsPanel: document.getElementById("details-panel"),
+  inspectSelection: document.getElementById("inspect-selection"),
   activeSummary: document.getElementById("active-summary"),
   activeFilters: document.getElementById("active-filters"),
   legend: document.getElementById("legend"),
@@ -69,6 +70,11 @@ let filtersCollapsed = false;
 document.getElementById("reset-filters").addEventListener("click", resetFilters);
 elements.clearSelection.addEventListener("click", clearSelection);
 elements.toggleFilters.addEventListener("click", toggleFiltersRail);
+document.getElementById("find-company").addEventListener("click", () => {
+  if (filtersCollapsed) toggleFiltersRail();
+  inputs.search.focus({ preventScroll: true });
+  inputs.search.scrollIntoView({ block: "center" });
+});
 elements.fitView.addEventListener("click", () => {
   state.radialScale = 1;
   renderVisualization(state.currentRoot);
@@ -140,7 +146,6 @@ function toggleFiltersRail() {
   elements.toggleFilters.setAttribute("aria-expanded", String(!filtersCollapsed));
   elements.toggleFilters.setAttribute("aria-label", filtersCollapsed ? "Expand filters rail" : "Collapse filters rail");
   elements.toggleFilters.textContent = filtersCollapsed ? "⟩" : "⟨";
-  requestAnimationFrame(() => renderVisualization(state.currentRoot));
 }
 
 function setSearchValue(value) {
@@ -445,6 +450,7 @@ function renderCompareTable() {
     row.tabIndex = 0;
     row.setAttribute("role", "row");
     row.addEventListener("keydown", (event) => {
+      if (event.target !== row) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         state.selectedCompanyId = company.id;
@@ -954,6 +960,8 @@ function handleNodeClick(node) {
 function renderDetails() {
   const company = state.filteredCompanies.find((item) => item.id === state.selectedCompanyId) || state.companies.find((item) => item.id === state.selectedCompanyId);
   elements.clearSelection.disabled = !company;
+  elements.inspectSelection.hidden = !company;
+  elements.inspectSelection.textContent = company ? `View ${company.name} details` : "View details";
   if (!company) {
     elements.detailsPanel.replaceChildren(createElement("p", { className: "empty-state", text: "Select a company from the visualization to inspect its facts, engineering blogs, and official links." }));
     return;
