@@ -21,6 +21,7 @@
 * {
   box-sizing: border-box;
 }
+[hidden], .active-filters:empty { display: none !important; }
 
 html {
   scroll-behavior: smooth;
@@ -526,6 +527,17 @@ p {
   gap: 0.55rem;
   margin-bottom: 0.85rem;
 }
+.status-row .quick-search { flex: 1 1 12rem; max-width: 30rem; min-width: 0; margin: 0; }
+.quick-search input { padding: .65rem .8rem; }
+.rail-search input::placeholder { color: var(--muted); }
+#visible-count { color: var(--muted); font-size: .88rem; font-variant-numeric: tabular-nums; }
+#inspect-selection { margin-left: auto; font-weight: 650; }
+.active-filters:not(:empty) { margin-bottom: .65rem; }
+.hero-card--dashboard { align-items: center; padding: 1.25rem; }
+.hero-card--dashboard h1 { font-size: clamp(1.8rem, 3vw, 3.3rem); max-width: none; line-height: 1.09; margin-bottom: .6rem; }
+.hero-card--dashboard .lede { margin: 0; line-height: 1.4; }
+.hero-card--dashboard .stat-card { gap: .2rem; padding: 1rem; }
+.hero-card--dashboard .stat-value { color: #93caff; }
 
 .active-filters {
   display: flex;
@@ -619,6 +631,14 @@ p {
 .compare-company-cell {
   font-weight: 650;
 }
+.compare-table :is(th,td):first-child {
+  position: sticky;
+  left: 0;
+  background: #101e33;
+  border-right: 1px solid var(--border);
+}
+.compare-table thead th:first-child { z-index: 2; }
+.compare-table .compare-row--selected td:first-child { background: #1e3e62; }
 
 .compare-row-actions {
   display: flex;
@@ -1190,12 +1210,18 @@ p {
 
   .shell--topbar {
     min-height: auto;
-    padding: 0.85rem 0;
+    padding: .65rem 0;
+    grid-template-columns: 1fr auto;
+    gap: .55rem;
   }
 
   .top-nav {
-    justify-content: flex-start;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: .25rem;
   }
+  .top-nav a { padding: .45rem .25rem; font-size: .88rem; }
 
   .topbar-tools {
     justify-content: flex-start;
@@ -1233,7 +1259,6 @@ p {
     align-items: flex-start;
   }
 
-  .hero-stats,
   .company-page-hero__main,
   .inspector-grid,
   .study-grid,
@@ -1244,7 +1269,21 @@ p {
 
   .viz-controls {
     justify-items: start;
+    max-width: 100%;
   }
+  .hero-card--dashboard { padding: .9rem; gap: .85rem; }
+  .hero-card--dashboard .lede { font-size: .9rem; }
+  .hero-card--dashboard .hero-stats { gap: .35rem; }
+  .hero-card--dashboard .stat-card { padding: .55rem .2rem; text-align: center; }
+  .hero-card--dashboard .stat-value { font-size: 1.32rem; }
+  .hero-card--dashboard .stat-label { font-size: .75rem; }
+  .app-shell { gap: .65rem; padding-top: .65rem; }
+  .top-nav a { font-size: .8rem; }
+  .view-switcher .view-button { padding: .65rem .5rem; font-size: .86rem; }
+  .compare-table td, .compare-table th { padding: .8rem .62rem; font-size: .9rem; }
+  .compare-company-cell { max-width: 8rem; }
+  .status-row .quick-search { flex-basis: 9rem; }
+  .breadcrumb { overflow-wrap: anywhere; }
 
   .view-switcher {
     flex-wrap: wrap;

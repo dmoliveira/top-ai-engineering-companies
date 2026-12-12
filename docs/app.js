@@ -19,7 +19,14 @@ const state = {
 };
 
 const palette = ["#5ca8ff", "#67d38a", "#a06bff", "#ffb257", "#ff6b8a", "#55d3c1", "#ff78d9", "#7aa0ff", "#98a8bf"];
-const color = d3.scaleOrdinal().range(palette).unknown("#64748b");
+const colors = new Map();
+const color = name => colors.get(name) || "#64748b";
+const searchIndex = new Map();
+const columns = [
+  ["name", "Company"], ["business_type", "Business Type"], ["sub_type", "Sub-type"],
+  ["country", "Country"], ["hq_city", "HQ"], ["founded_year", "Founded"],
+  ["employee_count_bucket", "Employees"], ["actions", "Links"]
+];
 
 const elements = {
   visualizationHost: document.getElementById("visualization"),
@@ -28,6 +35,9 @@ const elements = {
   inspectSelection: document.getElementById("inspect-selection"),
   activeSummary: document.getElementById("active-summary"),
   activeFilters: document.getElementById("active-filters"),
+  quickSearch: document.getElementById("quick-search"),
+  chartStatus: document.getElementById("chart-status"),
+  visibleCount: document.getElementById("visible-count"),
   legend: document.getElementById("legend"),
   categoryGrid: document.getElementById("category-grid"),
   relatedCompanies: document.getElementById("related-companies"),
@@ -66,6 +76,8 @@ document.body.appendChild(tooltip);
 let resizeTimer = null;
 let radialScene = null;
 let filtersCollapsed = false;
+let loadingCharts = false;
+let searchFrame = null;
 
 document.getElementById("reset-filters").addEventListener("click", resetFilters);
 elements.clearSelection.addEventListener("click", clearSelection);
@@ -90,7 +102,13 @@ elements.zoomOut.addEventListener("click", () => {
   renderVisualization(state.currentRoot);
 });
 
-inputs.search.addEventListener("input", (event) => setSearchValue(event.target.value.trim()));
+for (const input of [inputs.search, elements.quickSearch]) {
+  input.addEventListener("input", () => {
+    state.filters.search = input.value;
+    cancelAnimationFrame(searchFrame);
+    searchFrame = requestAnimationFrame(applyFilters);
+  });
+}
 
 ["country", "businessType", "subType", "tag"].forEach((key) => {
   inputs[key].addEventListener("change", (event) => {
@@ -103,25 +121,63 @@ viewButtons.forEach((button) => {
   button.addEventListener("click", () => {
     state.viewMode = button.dataset.viewMode;
     updateViewModeUI();
+    syncUrl();
     renderVisualization(state.currentRoot);
   });
 });
 
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(() => renderVisualization(state.currentRoot), 140);
+  if (state.viewMode !== "compare" && state.companies.length) {
+    resizeTimer = window.setTimeout(() => renderVisualization(state.currentRoot), 140);
+  }
 });
 
 async function init() {
-  const companies = await d3.json(DATA_URL);
+  const response = await fetch(DATA_URL);
+  if (!response.ok) throw new Error(`Company data: ${response.status}`);
+  const companies = await response.json();
   state.companies = companies;
-  color.domain(uniqueSorted(companies.map((company) => company.business_type)));
+  uniqueSorted(companies.map(company => company.business_type)).forEach((name, index) => {
+    colors.set(name, palette[index % palette.length]);
+  });
+  for (const company of companies) {
+    searchIndex.set(company.id, [company.name, company.business_type, ...company.sub_type,
+      ...company.tags, company.description_short, company.country, company.hq_city, company.ceo]
+      .join(" ").toLowerCase());
+  }
   populateFilters(companies);
   updateHeroStats(companies);
-  state.selectedCompanyId = null;
+  const params = new URLSearchParams(location.search);
+  for (const [key, input] of Object.entries(inputs)) {
+    const value = params.get(key);
+    if (value && (key === "search" || Array.from(input.options).some(option => option.value === value))) {
+      state.filters[key] = value;
+    }
+  }
+  const view = params.get("view");
+  if (viewButtons.some(button => button.dataset.viewMode === view)) state.viewMode = view;
+  else if (window.matchMedia("(max-width: 760px)").matches) state.viewMode = "compare";
+  if (columns.some(([key]) => key !== "actions" && key === params.get("sort"))) {
+    state.sortKey = params.get("sort");
+    state.sortDirection = params.get("order") === "desc" ? "desc" : "asc";
+  }
+  state.selectedCompanyId = params.get("company");
   updateViewModeUI();
-  renderCategoryGrid();
   applyFilters();
+}
+
+function syncUrl() {
+  if (!state.companies.length) return;
+  const url = new URL(location.href);
+  const values = { ...state.filters, company: state.selectedCompanyId, view: state.viewMode,
+    sort: state.viewMode === "compare" ? state.sortKey : "",
+    order: state.viewMode === "compare" ? state.sortDirection : "" };
+  for (const [key, value] of Object.entries(values)) {
+    if (value?.trim()) url.searchParams.set(key, value.trim());
+    else url.searchParams.delete(key);
+  }
+  if (url.href !== location.href) history.replaceState(history.state, "", url);
 }
 
 function resetFilters() {
@@ -135,7 +191,10 @@ function clearSelection() {
   state.selectedCompanyId = null;
   renderDetails();
   renderRelatedCompanies();
-  renderVisualization(state.currentRoot);
+  if (state.viewMode === "compare") {
+    updateCompareSelectionState();
+    updateBreadcrumb();
+  } else renderVisualization(state.currentRoot);
 }
 
 function toggleFiltersRail() {
@@ -148,12 +207,8 @@ function toggleFiltersRail() {
   elements.toggleFilters.textContent = filtersCollapsed ? "⟩" : "⟨";
 }
 
-function setSearchValue(value) {
-  state.filters.search = value;
-  applyFilters();
-}
-
 function syncInputs() {
+  elements.quickSearch.value = state.filters.search;
   inputs.search.value = state.filters.search;
   inputs.country.value = state.filters.country;
   inputs.businessType.value = state.filters.businessType;
@@ -187,16 +242,14 @@ function uniqueSorted(values) {
 }
 
 function applyFilters() {
+  if (!state.companies.length) return;
+  cancelAnimationFrame(searchFrame);
   const { search, country, businessType, subType, tag } = state.filters;
-  const normalizedSearch = search.toLowerCase();
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 
   state.filteredCompanies = state.companies.filter((company) => {
-    const searchText = [company.name, company.business_type, company.sub_type.join(" "), company.tags.join(" "), company.description_short, company.country]
-      .join(" ")
-      .toLowerCase();
-
     return (
-      (!normalizedSearch || searchText.includes(normalizedSearch)) &&
+      words.every(word => searchIndex.get(company.id).includes(word)) &&
       (!country || company.country === country) &&
       (!businessType || company.business_type === businessType) &&
       (!subType || company.sub_type.includes(subType)) &&
@@ -205,10 +258,10 @@ function applyFilters() {
   });
 
   if (state.selectedCompanyId !== null && !state.filteredCompanies.some((company) => company.id === state.selectedCompanyId)) {
-    state.selectedCompanyId = state.filteredCompanies[0]?.id ?? null;
+    state.selectedCompanyId = null;
   }
 
-  state.currentRoot = buildHierarchy(state.filteredCompanies);
+  state.currentRoot = null;
   syncInputs();
   renderSummary();
   renderActiveFilterChips();
@@ -245,7 +298,8 @@ function buildHierarchy(companies) {
 function renderSummary() {
   const count = state.filteredCompanies.length;
   elements.resultCount.textContent = String(count);
-  elements.activeSummary.textContent = count === state.companies.length ? `${count} companies found. Use filters or click on the tree to explore.` : `${count} of ${state.companies.length} companies match the current filters.`;
+  elements.visibleCount.textContent = `${count} of ${state.companies.length}`;
+  elements.activeSummary.textContent = `${count} of ${state.companies.length} companies match the current filters.`;
 }
 
 function renderActiveFilterChips() {
@@ -259,14 +313,13 @@ function renderActiveFilterChips() {
   };
 
   Object.entries(state.filters).forEach(([key, value]) => {
-    if (value) {
+    if (value.trim()) {
       chips.push([key, `${labels[key]}: ${value}`]);
     }
   });
 
   elements.activeFilters.replaceChildren();
   if (!chips.length) {
-    elements.activeFilters.append(createElement("span", { className: "meta-line", text: "No active filters — explore the full directory." }));
     return;
   }
 
@@ -279,6 +332,7 @@ function renderActiveFilterChips() {
     remove.addEventListener("click", () => {
       state.filters[key] = "";
       applyFilters();
+      elements.quickSearch.focus();
     });
     chip.append(document.createTextNode(label), remove);
     elements.activeFilters.append(chip);
@@ -314,9 +368,10 @@ function renderCategoryGrid() {
     if (state.filters.businessType === businessType) button.classList.add("is-active");
     if (filteredCount === 0) button.classList.add("is-dimmed");
     button.addEventListener("click", () => {
-      state.filters.businessType = businessType;
+      state.filters.businessType = state.filters.businessType === businessType ? "" : businessType;
       state.filters.subType = "";
       applyFilters();
+      elements.vizHeading.focus();
     });
 
     const head = createElement("div", { className: "category-head" });
@@ -353,7 +408,7 @@ function updateViewModeUI() {
   const isCompare = state.viewMode === "compare";
   elements.modeIndicator.textContent = isRadial ? "◎" : "▦";
   elements.modeLabel.textContent = isRadial ? "Radial" : isTreemap ? "Treemap" : "Compare";
-  elements.vizHeading.textContent = "Explore Companies";
+  elements.vizHeading.textContent = "Company explorer";
   elements.vizSubtitle.textContent = isRadial
     ? "Interactive radial tree • Click nodes to explore"
     : isTreemap
@@ -371,19 +426,52 @@ function updateViewModeUI() {
   elements.zoomIn.disabled = zoomDisabled;
   elements.zoomOut.disabled = zoomDisabled;
   elements.fitView.disabled = !isRadial;
+  elements.fitView.parentElement.hidden = !isRadial;
+}
+
+function loadCharts() {
+  if (loadingCharts) return;
+  loadingCharts = true;
+  const script = document.createElement("script");
+  script.src = "https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js";
+  function finish() {
+    loadingCharts = false;
+    if (window.d3) {
+      if (state.viewMode !== "compare") renderVisualization(state.currentRoot);
+      return;
+    }
+    script.remove();
+    elements.chartStatus.hidden = false;
+    elements.chartStatus.textContent = "Charts could not load. Use the table or select a chart to retry.";
+    if (state.viewMode !== "compare") {
+      state.viewMode = "compare";
+      updateViewModeUI();
+      syncUrl();
+      renderCompareTable();
+    }
+  }
+  script.onload = script.onerror = finish;
+  document.head.append(script);
 }
 
 function renderVisualization(root) {
-  if (!root) {
-    renderEmptyVisualization("Loading company directory…");
+  hideTooltip();
+  if (!state.companies.length) return;
+  if (state.viewMode === "compare") {
+    renderCompareTable();
     return;
   }
+  elements.chartStatus.hidden = true;
+  if (!window.d3) {
+    renderEmptyVisualization("Loading chart… You can also choose Compare.");
+    loadCharts();
+    return;
+  }
+  if (!root) root = state.currentRoot = buildHierarchy(state.filteredCompanies);
   if (state.viewMode === "radial") {
     renderRadialTree(root);
   } else if (state.viewMode === "treemap") {
     renderTreemap(root);
-  } else {
-    renderCompareTable();
   }
 }
 
@@ -398,26 +486,17 @@ function renderCompareTable() {
 
   const wrapper = createElement("div", { className: "compare-table-wrap" });
   const table = createElement("table", { className: "compare-table" });
+  table.setAttribute("aria-label", "Compare companies");
   const thead = document.createElement("thead");
   const tbody = document.createElement("tbody");
   const headerRow = document.createElement("tr");
-
-  const columns = [
-    ["name", "Company"],
-    ["business_type", "Business Type"],
-    ["sub_type", "Sub-type"],
-    ["country", "Country"],
-    ["hq_city", "HQ"],
-    ["founded_year", "Founded"],
-    ["employee_count_bucket", "Employees"],
-    ["actions", "Links"]
-  ];
 
   columns.forEach(([key, label]) => {
     const th = document.createElement("th");
     if (key !== "actions") {
       const button = createElement("button", { className: "table-sort-button", text: label });
       button.type = "button";
+      button.dataset.sort = key;
       button.addEventListener("click", () => toggleSort(key));
       th.setAttribute("aria-sort", state.sortKey === key ? (state.sortDirection === "asc" ? "ascending" : "descending") : "none");
       if (state.sortKey === key) {
@@ -453,11 +532,7 @@ function renderCompareTable() {
       if (event.target !== row) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        state.selectedCompanyId = company.id;
-        renderDetails();
-        renderRelatedCompanies();
-        updateCompareSelectionState();
-        updateBreadcrumb();
+        row.click();
       }
     });
 
@@ -522,6 +597,8 @@ function toggleSort(key) {
     state.sortDirection = key === "founded_year" ? "desc" : "asc";
   }
   renderVisualization(state.currentRoot);
+  syncUrl();
+  elements.visualizationHost.querySelector(`[data-sort="${key}"]`).focus();
 }
 
 function getSortedCompanies() {
@@ -539,6 +616,10 @@ function getSortedCompanies() {
 
 function sortableValue(company, key) {
   if (key === "sub_type") return company.sub_type[0];
+  if (key === "employee_count_bucket") {
+    const bucket = company.employee_count_bucket.toLowerCase();
+    return parseFloat(bucket) * (bucket.includes("k") ? 1000 : 1);
+  }
   return company[key] ?? "";
 }
 
@@ -958,6 +1039,7 @@ function handleNodeClick(node) {
 }
 
 function renderDetails() {
+  syncUrl();
   const company = state.filteredCompanies.find((item) => item.id === state.selectedCompanyId) || state.companies.find((item) => item.id === state.selectedCompanyId);
   elements.clearSelection.disabled = !company;
   elements.inspectSelection.hidden = !company;
@@ -1151,8 +1233,19 @@ function updateHeroStats(companies) {
   elements.statCountries.textContent = String(uniqueSorted(companies.map((company) => company.country)).length);
 }
 
-init().catch((error) => {
-  console.error(error);
-  elements.activeSummary.textContent = "Failed to load company data.";
-  renderEmptyVisualization("Failed to load company data.");
-});
+async function startDirectory() {
+  try {
+    await init();
+  } catch (error) {
+    console.error(error);
+    elements.activeSummary.textContent = "Failed to load company data.";
+    renderEmptyVisualization("Company data is unavailable.");
+    const retry = createElement("button", { className: "secondary-button", text: "Try again" });
+    retry.addEventListener("click", () => {
+      retry.disabled = true;
+      startDirectory();
+    });
+    elements.visualizationHost.append(retry);
+  }
+}
+startDirectory();

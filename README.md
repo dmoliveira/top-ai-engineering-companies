@@ -14,7 +14,8 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 
 - D3.js radial tree for hierarchy-first exploration
 - D3.js treemap for denser category scanning
-- search by partial company name or keyword
+- multi-word search by company, headquarters, CEO, or skill
+- sortable comparison table with shareable filters and selection; phones start here and load D3 only for charts
 - filters by country, business type, sub-type, and field tags
 - company facts such as founded year, CEO, HQ, and employee scale bucket
 - official engineering blog links, AI blog links, career links, and source links
@@ -70,7 +71,7 @@ make build-pages
 - expand to hundreds of companies while preserving taxonomy quality
 - add richer source freshness tracking
 - optionally add featured company pages or spotlight articles
-- optionally add alternate views such as table mode or country mode
+- optionally group companies by country
 
 ## License
 

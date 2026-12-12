@@ -56,31 +56,22 @@
     <main class="shell app-shell">
       <section class="hero-card hero-card--dashboard">
         <div class="hero-copy">
-          <p class="eyebrow">AI Engineering Directory</p>
-          <h1>Discover the leading <span class="gradient-text">AI &amp; Engineering companies</span></h1>
-          <p class="lede">
-            Explore a curated directory of AI companies, engineering teams, and technology leaders worldwide. Navigate the radial tree to explore by industry, technology, or company type.
-          </p>
+          <h1>AI &amp; engineering <span class="gradient-text">companies</span></h1>
+          <p class="lede">Find teams by specialty, compare company facts and explore their engineering blogs and careers.</p>
         </div>
 
         <div class="hero-stats" id="hero-stats">
           <article class="stat-card">
-            <span class="stat-icon" aria-hidden="true">▣</span>
             <span class="stat-value" id="stat-companies">—</span>
             <span class="stat-label">Companies</span>
-            <span class="stat-caption">Top AI &amp; engineering companies</span>
           </article>
           <article class="stat-card">
-            <span class="stat-icon" aria-hidden="true">◈</span>
             <span class="stat-value" id="stat-business-types">—</span>
-            <span class="stat-label">Business Types</span>
-            <span class="stat-caption">Different business categories</span>
+            <span class="stat-label">Categories</span>
           </article>
           <article class="stat-card">
-            <span class="stat-icon" aria-hidden="true">◎</span>
             <span class="stat-value" id="stat-countries">—</span>
             <span class="stat-label">Countries</span>
-            <span class="stat-caption">Global coverage worldwide</span>
           </article>
         </div>
       </section>
@@ -89,7 +80,6 @@
         <section class="canvas-panel panel-card" aria-labelledby="viz-heading">
           <div class="panel-header">
             <div>
-              <p class="eyebrow">Explore Companies</p>
               <h2 id="viz-heading" tabindex="-1">Interactive company explorer</h2>
               <p class="panel-subtitle" id="viz-subtitle">Interactive radial tree • Click nodes to explore</p>
             </div>
@@ -97,16 +87,23 @@
               <div class="view-switcher" role="group" aria-label="Visualization mode">
                 <button id="view-radial" class="view-button is-active" type="button" aria-pressed="true" data-view-mode="radial">Radial tree</button>
                 <button id="view-treemap" class="view-button" type="button" aria-pressed="false" data-view-mode="treemap">Treemap</button>
-                <button id="view-compare" class="view-button" type="button" aria-pressed="false" data-view-mode="compare">Compare table</button>
+                <button id="view-compare" class="view-button" type="button" aria-pressed="false" data-view-mode="compare">Compare</button>
               </div>
               <div class="breadcrumb" id="breadcrumb">All companies</div>
             </div>
           </div>
 
           <div class="status-row">
-            <button type="button" class="secondary-button secondary-button--small" id="find-company" aria-controls="filters-body">Search &amp; filter</button>
-            <div id="active-filters" class="active-filters" aria-live="polite"></div>
+            <label class="rail-search quick-search">
+              <span class="sr-only">Search companies, cities or skills</span>
+              <input id="quick-search" type="search" placeholder="Search teams…" />
+            </label>
+            <button type="button" class="secondary-button secondary-button--small" id="find-company" aria-controls="filters-body">Filters</button>
+            <span id="visible-count" role="status"></span>
+            <a id="inspect-selection" href="#details-heading" hidden>View details</a>
           </div>
+          <div id="active-filters" class="active-filters"></div>
+          <p id="chart-status" role="status" hidden></p>
 
           <div id="visualization" class="viz-surface" role="region" aria-label="Interactive company visualization"></div>
 
@@ -117,7 +114,6 @@
               <button id="zoom-in" class="utility-button" type="button" aria-label="Zoom in">+</button>
             </div>
             <p class="viz-helper" id="viz-helper">Click on any category or company node to see detailed information.</p>
-            <a id="inspect-selection" href="#details-heading" hidden>View details</a>
           </div>
         </section>
 
@@ -171,7 +167,7 @@
 
             <div class="legend-panel">
               <h3>Legend</h3>
-              <div id="legend" class="legend" aria-label="Visualization legend"></div>
+              <div id="legend" class="legend" role="group" aria-label="Visualization legend"></div>
             </div>
 
           <div class="results-card">
@@ -182,7 +178,7 @@
 
             <div class="tip-card">
               <h3>Tip</h3>
-              <p>Click any node in the radial tree to explore related companies and see detailed information.</p>
+              <p>Select a company, then follow its details link. Copy the page address to share the view, filters and selection.</p>
             </div>
             </div>
           </aside>
@@ -260,7 +256,6 @@
       </div>
     </footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
