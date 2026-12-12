@@ -318,13 +318,20 @@ p {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1.42fr) 252px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   align-items: start;
 }
 
 .workspace-grid--filters-collapsed {
-  grid-template-columns: 68px minmax(0, 1.6fr) 252px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-support {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(280px, 1.15fr);
+  gap: 0.85rem;
+  align-items: start;
 }
 
 .filters-rail,
@@ -362,6 +369,10 @@ p {
   padding-right: 0.55rem;
 }
 
+.workspace-grid--filters-collapsed .workspace-support {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+
 .filters-rail--collapsed .panel-header {
   justify-content: center;
 }
@@ -377,8 +388,7 @@ p {
 }
 
 .inspector-rail {
-  position: sticky;
-  top: 96px;
+  position: static;
 }
 
 .panel-header {
@@ -539,7 +549,7 @@ p {
 }
 
 .viz-surface {
-  min-height: 780px;
+  min-height: 840px;
   border-radius: 18px;
   overflow: hidden;
   background:
@@ -1142,11 +1152,19 @@ p {
 
 @media (max-width: 1320px) {
   .workspace-grid {
-    grid-template-columns: 216px minmax(0, 1.3fr) 232px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .workspace-grid--filters-collapsed {
-    grid-template-columns: 60px minmax(0, 1.48fr) 232px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-support {
+    grid-template-columns: minmax(200px, 0.9fr) minmax(260px, 1.1fr);
+  }
+
+  .workspace-grid--filters-collapsed .workspace-support {
+    grid-template-columns: 60px minmax(0, 1fr);
   }
 
   .category-grid {
@@ -1163,6 +1181,7 @@ p {
   .hero-card,
   .company-page-hero,
   .workspace-grid,
+  .workspace-support,
   .workspace-grid--page,
   .study-grid,
   .category-grid,
@@ -1200,6 +1219,10 @@ p {
   }
 
   .workspace-grid--filters-collapsed {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-grid--filters-collapsed .workspace-support {
     grid-template-columns: 1fr;
   }
 
