@@ -6,6 +6,7 @@ const state = {
   currentRoot: null,
   selectedCompanyId: null,
   viewMode: "radial",
+  studyPage: 1,
   radialScale: 1,
   sortKey: "name",
   sortDirection: "asc",
@@ -25,6 +26,8 @@ const searchIndex = new Map();
 const compareRows = new WeakMap();
 const studyKey = "company-study-links-v1";
 const reviewed = new Set();
+const studyIndex = new Map();
+const studyPageSize = 12;
 const sources = new Map([
   ["engineering", "engineering_blog_url"], ["ai", "ai_blog_url"], ["careers", "careers_url"]
 ]);
@@ -45,6 +48,7 @@ const elements = {
   studyTools: document.getElementById("study-tools"),
   source: document.getElementById("study-source"),
   unread: document.getElementById("study-unread"),
+  resume: document.getElementById("study-resume"),
   export: document.getElementById("study-export"),
   studySummary: document.getElementById("study-summary"),
   storage: document.getElementById("study-storage"),
@@ -92,8 +96,21 @@ let loadingCharts = false;
 let searchFrame = null;
 
 document.getElementById("reset-filters").addEventListener("click", resetFilters);
-elements.source.addEventListener("change", () => { syncUrl(); renderStudy(); });
+elements.source.addEventListener("change", () => renderStudy());
 elements.unread.addEventListener("change", () => renderStudy());
+elements.resume.addEventListener("click", () => {
+  const index = studyItems().filter(showStudyItem).findIndex(item => !reviewed.has(item.url));
+  if (index < 0) return;
+  renderStudy(1 + Math.floor(index / studyPageSize));
+  const links = elements.visualizationHost.querySelectorAll(".study-link");
+  links[index % studyPageSize].focus();
+});
+window.addEventListener("storage", event => {
+  if (!event.key || event.key === studyKey) refreshReviews();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) refreshReviews();
+});
 elements.export.addEventListener("click", exportStudy);
 elements.clearSelection.addEventListener("click", clearSelection);
 elements.toggleFilters.addEventListener("click", toggleFiltersRail);
@@ -121,7 +138,7 @@ for (const input of [inputs.search, elements.quickSearch]) {
   input.addEventListener("input", () => {
     state.filters.search = input.value;
     cancelAnimationFrame(searchFrame);
-    searchFrame = requestAnimationFrame(applyFilters);
+    searchFrame = requestAnimationFrame(() => applyFilters());
   });
 }
 
@@ -171,11 +188,10 @@ async function init() {
     }
   }
   const view = params.get("view");
-  if (sources.has(params.get("source"))) elements.source.value = params.get("source");
-  try {
-    const urls = JSON.parse(localStorage.getItem(studyKey) || "[]");
-    if (Array.isArray(urls)) for (const url of urls) reviewed.add(url);
-  } catch { /* The checklist also works in memory. */ }
+  indexStudyLinks(companies);
+  if (studyIndex.has(params.get("source"))) elements.source.value = params.get("source");
+  elements.unread.checked = params.get("unread") === "1";
+  loadReviews();
   if (viewButtons.some(button => button.dataset.viewMode === view)) state.viewMode = view;
   else if (window.matchMedia("(max-width: 760px)").matches) state.viewMode = "compare";
   if (columns.some(([key]) => key !== "actions" && key === params.get("sort"))) {
@@ -184,7 +200,7 @@ async function init() {
   }
   state.selectedCompanyId = params.get("company");
   updateViewModeUI();
-  applyFilters();
+  applyFilters(Math.max(1, parseInt(params.get("page"), 10) || 1));
 }
 
 function syncUrl() {
@@ -192,6 +208,8 @@ function syncUrl() {
   const url = new URL(location.href);
   const values = { ...state.filters, company: state.selectedCompanyId, view: state.viewMode,
     source: state.viewMode === "study" ? elements.source.value : "",
+    unread: state.viewMode === "study" && elements.unread.checked ? "1" : "",
+    page: state.viewMode === "study" && state.studyPage > 1 ? String(state.studyPage) : "",
     sort: state.viewMode === "compare" ? state.sortKey : "",
     order: state.viewMode === "compare" ? state.sortDirection : "" };
   for (const [key, value] of Object.entries(values)) {
@@ -263,8 +281,9 @@ function uniqueSorted(values) {
   return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-function applyFilters() {
+function applyFilters(studyPage = 1) {
   if (!state.companies.length) return;
+  state.studyPage = studyPage;
   cancelAnimationFrame(searchFrame);
   const { search, country, businessType, subType, tag } = state.filters;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -491,7 +510,7 @@ function renderVisualization(root) {
   hideTooltip();
   if (!state.companies.length) return;
   if (state.viewMode === "study") {
-    renderStudy();
+    renderStudy(state.studyPage);
     return;
   }
   if (state.viewMode === "compare") {
@@ -512,12 +531,49 @@ function renderVisualization(root) {
   }
 }
 
+function loadReviews() {
+  if (elements.storage.textContent) return;
+  try {
+    const urls = JSON.parse(localStorage.getItem(studyKey) || "[]");
+    reviewed.clear();
+    if (Array.isArray(urls)) for (const url of urls) reviewed.add(url);
+  } catch { /* The checklist also works in memory. */ }
+}
+
+function refreshReviews() {
+  loadReviews();
+  if (state.viewMode !== "study" || !state.companies.length) return;
+  const active = document.activeElement;
+  const card = active.closest(".study-links article");
+  const focusIndex = card ? Array.from(card.parentNode.children).indexOf(card) : -1;
+  const selector = active.matches("input") ? "input" : active.matches(".study-link") ? ".study-link" : "h3 a";
+  renderStudy(state.studyPage);
+  if (card) {
+    const controls = elements.visualizationHost.querySelectorAll(`.study-links ${selector}`);
+    (controls[focusIndex] || controls[controls.length - 1] || elements.unread).focus({ preventScroll: true });
+  }
+}
+
+function indexStudyLinks(companies) {
+  const labels = new Map([["engineering", "Engineering"], ["ai", "AI & research"], ["careers", "Careers"]]);
+  for (const key of [...sources.keys(), "all"]) studyIndex.set(key, []);
+  for (const company of [...companies].sort((a, b) => a.name.localeCompare(b.name))) {
+    const unique = new Map();
+    for (const [key, field] of sources) {
+      const url = company[field];
+      if (!url) continue;
+      const source = labels.get(key);
+      studyIndex.get(key).push({ company, url, source });
+      // A company may publish engineering and AI posts on the same blog.
+      unique.set(url, unique.has(url) ? `${unique.get(url)} + ${source}` : source);
+    }
+    for (const [url, source] of unique) studyIndex.get("all").push({ company, url, source });
+  }
+}
+
 function studyItems() {
-  const field = sources.get(elements.source.value);
-  return state.filteredCompanies
-    .filter(company => company[field])
-    .map(company => ({ company, url: company[field] }))
-    .sort((a, b) => a.company.name.localeCompare(b.company.name));
+  const companies = new Set(state.filteredCompanies);
+  return (studyIndex.get(elements.source.value) || []).filter(item => companies.has(item.company));
 }
 
 function showStudyItem({ url }) {
@@ -529,12 +585,15 @@ function renderStudy(page = 1) {
   updateBreadcrumb();
   const items = studyItems();
   const visible = items.filter(showStudyItem);
-  const size = 12;
+  const size = studyPageSize;
   const pages = Math.max(1, Math.ceil(visible.length / size));
   const current = Math.min(page, pages);
+  state.studyPage = current;
+  syncUrl();
   const start = (current - 1) * size;
   function updateSummary() {
     const done = items.filter(({ url }) => reviewed.has(url)).length;
+    elements.resume.disabled = done === items.length;
     elements.studySummary.textContent = `${done} of ${items.length} reviewed · ${visible.length} to export`;
   }
   updateSummary();
@@ -546,14 +605,14 @@ function renderStudy(page = 1) {
     return;
   }
   const list = createElement("div", { className: "study-links" });
-  const source = elements.source.selectedOptions[0].textContent;
-  for (const { company, url } of visible.slice(start, start + size)) {
+  for (const { company, url, source } of visible.slice(start, start + size)) {
     const card = createElement("article");
     const title = createElement("h3");
     const profile = createElement("a", { text: company.name });
     profile.href = companyPageUrl(company.id);
     title.append(profile);
-    const link = createElement("a", { className: "study-link", text: `${new URL(url).hostname.replace(/^www\./, "")} ↗` });
+    const domain = new URL(url).hostname.replace(/^www\./, "");
+    const link = createElement("a", { className: "study-link", text: `${source} · ${domain} ↗` });
     link.href = url;
     link.rel = "noreferrer";
     link.target = "_blank";
@@ -605,8 +664,8 @@ function renderStudy(page = 1) {
 
 function exportStudy() {
   const lines = [`# ${elements.source.selectedOptions[0].textContent}`, ""];
-  for (const { company, url } of studyItems().filter(showStudyItem)) {
-    lines.push(`- [${reviewed.has(url) ? "x" : " "}] [${company.name}](<${url}>) — ${company.tags.join(", ")}`);
+  for (const { company, url, source } of studyItems().filter(showStudyItem)) {
+    lines.push(`- [${reviewed.has(url) ? "x" : " "}] [${company.name} · ${source}](<${url}>) — ${company.tags.join(", ")}`);
   }
   const download = document.createElement("a");
   download.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/markdown" }));

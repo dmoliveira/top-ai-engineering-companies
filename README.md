@@ -17,6 +17,7 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 - multi-word search by company, headquarters, CEO, or skill
 - sortable comparison table with shareable filters and selection; phones start here and load D3 only for charts
 - **Study links** view for engineering blogs, AI research and careers. Track reviewed URLs locally, hide completed links or download the filtered list as a Markdown checklist.
+- Choose **All resources** to combine sources without repeating shared blogs. **First unread** jumps across pages. The address remembers the study page and filters; reading progress stays in your browser and syncs across tabs.
 - field tags on profiles open the matching study resources
 - filters by country, business type, sub-type, and field tags
 - company facts such as founded year, CEO, HQ, and employee scale bucket
