@@ -12,3 +12,5 @@ build-pages:
 	python3 scripts/build_company_pages.py
 
 check: validate build-pages
+	node --check docs/app.js
+	node --check docs/study.js

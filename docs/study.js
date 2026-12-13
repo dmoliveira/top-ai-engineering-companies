@@ -13,11 +13,17 @@ function createReviewStore(note, refresh) {
       }
     } catch { /* The checklist also works in memory. */ }
   }
-  function saveReview(url, checked) {
+  function saveReviews(urls, checked) {
     // Merge edits from another page even if its storage event is still queued.
     loadReviews();
-    if (checked) reviewed.add(url);
-    else reviewed.delete(url);
+    const changed = [];
+    for (const url of urls) {
+      if (reviewed.has(url) === checked) continue;
+      if (checked) reviewed.add(url);
+      else reviewed.delete(url);
+      changed.push(url);
+    }
+    if (!changed.length) return changed;
     try {
       localStorage.setItem(key, JSON.stringify([...reviewed]));
     } catch {
@@ -25,12 +31,13 @@ function createReviewStore(note, refresh) {
       note.hidden = false;
       note.textContent = "Storage unavailable. Progress lasts until you leave this page.";
     }
+    return changed;
   }
   window.addEventListener("storage", event => {
     if (!event.key || event.key === key) refresh();
   });
   window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
-  return { reviewed, loadReviews, saveReview };
+  return { reviewed, loadReviews, saveReviews };
 }
 
 function initCompanyProfile() {
@@ -46,7 +53,7 @@ function initCompanyProfile() {
     for (const link of document.querySelectorAll(".related-page-card")) link.hash = location.hash;
   }
   const status = document.getElementById("profile-summary");
-  const { reviewed, loadReviews, saveReview } = createReviewStore(
+  const { reviewed, loadReviews, saveReviews } = createReviewStore(
     document.getElementById("profile-storage"), refresh
   );
   const controls = new Map();
@@ -57,7 +64,7 @@ function initCompanyProfile() {
     check.type = "checkbox";
     check.setAttribute("aria-label", `Reviewed ${link.textContent}`);
     check.onchange = () => {
-      saveReview(url, check.checked);
+      saveReviews([url], check.checked);
       update();
     };
     label.append(check, " Reviewed");

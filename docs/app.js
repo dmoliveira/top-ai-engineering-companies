@@ -58,6 +58,10 @@ const elements = {
   resume: document.getElementById("study-resume"),
   undo: document.getElementById("study-undo"),
   export: document.getElementById("study-export"),
+  importChecks: document.getElementById("study-import"),
+  studyFile: document.getElementById("study-file"),
+  notice: document.getElementById("study-notice"),
+  progress: document.getElementById("study-progress"),
   studySummary: document.getElementById("study-summary"),
   storage: document.getElementById("study-storage"),
   chartStatus: document.getElementById("chart-status"),
@@ -133,19 +137,21 @@ elements.direction.onclick = () => toggleSort(state.sortKey);
 elements.exportCsv.onclick = exportComparison;
 elements.source.addEventListener("change", () => renderStudy());
 elements.unread.addEventListener("change", () => renderStudy());
+elements.importChecks.onclick = () => elements.studyFile.click();
+elements.studyFile.onchange = importStudy;
 elements.undo.onclick = () => {
   if (!lastReview) return;
-  const { item, checked } = lastReview;
-  loadReviews();
-  if (reviewed.has(item.url) === checked) saveReview(item.url, !checked);
+  const { urls, checked, imported } = lastReview;
+  const restored = new Set(saveReviews(urls, !checked));
+  elements.notice.textContent = imported ? `Import undone. Restored ${restored.size} checks.` : "";
   lastReview = null;
   elements.undo.hidden = true;
-  const index = studyItems().filter(showStudyItem).findIndex(entry => entry.url === item.url);
+  const index = studyItems().filter(showStudyItem).findIndex(entry => restored.has(entry.url));
   renderStudy(index < 0 ? state.studyPage : 1 + Math.floor(index / studyPageSize));
   const checks = elements.visualizationHost.querySelectorAll(".study-links input");
   (checks[index % studyPageSize] || elements.unread).focus();
 };
-const { reviewed, loadReviews, saveReview } = createReviewStore(elements.storage, refreshReviews);
+const { reviewed, loadReviews, saveReviews } = createReviewStore(elements.storage, refreshReviews);
 elements.resume.addEventListener("click", () => {
   const index = studyItems().filter(showStudyItem).findIndex(item => !reviewed.has(item.url));
   if (index < 0) return;
@@ -601,7 +607,7 @@ function updateViewModeUI() {
       ? "Interactive treemap • Click tiles to explore"
       : "Sortable compare table • Scan and compare companies quickly";
   elements.vizHelper.textContent = isStudy
-    ? "Reviews are saved by web address in this browser. Export all matching links as a Markdown checklist."
+    ? "Export a Markdown checklist, tick links with [x], then import it here. Checks apply across filters and never clear earlier reviews."
     : isRadial || isTreemap
     ? "Click on any category or company node to see detailed information."
     : "Select a row to inspect details. Use ↑ and ↓ to move between rows, or pick companies to study together.";
@@ -669,10 +675,13 @@ function renderVisualization(root) {
 
 function refreshReviews() {
   loadReviews();
-  if (lastReview && reviewed.has(lastReview.item.url) !== lastReview.checked) {
-    lastReview = null;
-    if (document.activeElement === elements.undo) elements.unread.focus();
-    elements.undo.hidden = true;
+  if (lastReview) {
+    lastReview.urls = lastReview.urls.filter(url => reviewed.has(url) === lastReview.checked);
+    if (!lastReview.urls.length) {
+      lastReview = null;
+      if (document.activeElement === elements.undo) elements.unread.focus();
+      elements.undo.hidden = true;
+    }
   }
   if (state.viewMode !== "study" || !state.companies.length) return;
   const active = document.activeElement;
@@ -715,6 +724,58 @@ function showStudyItem({ url }) {
   return !elements.unread.checked || !reviewed.has(url);
 }
 
+function recordReview(urls, checked, label) {
+  const changed = saveReviews(urls, checked);
+  if (changed.length) {
+    lastReview = { urls: changed, checked, imported: !label };
+    elements.undo.textContent = label ? `Undo: ${label}` : "Undo import";
+    elements.undo.hidden = false;
+  }
+  return changed.length;
+}
+
+async function importStudy() {
+  const file = elements.studyFile.files[0];
+  if (!file) return;
+  elements.studyFile.value = "";
+  if (file.size > 1024 * 1024) {
+    elements.notice.textContent = "Choose a checklist up to 1 MiB.";
+    return;
+  }
+  elements.importChecks.disabled = true;
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    elements.notice.textContent = "Could not read this checklist. Choose another file.";
+    return;
+  } finally {
+    elements.importChecks.disabled = false;
+  }
+  const known = new Set(studyIndex.get("all").map(item => item.url));
+  const checked = new Set();
+  const lines = text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    if (!/^\s*[-*] \[x\]/i.test(line)) continue;
+    const link = /^\s*[-*] \[x\]\s+\[[^\]]+\]\((?:<([^>]+)>|([^\s)]+))\)/i.exec(line);
+    const url = link && (link[1] || link[2]);
+    if (!known.has(url)) {
+      elements.notice.textContent = `Check the resource on line ${i + 1}. No reviews changed.`;
+      return;
+    }
+    checked.add(url);
+  }
+  if (!checked.size) {
+    elements.notice.textContent = "No checked links found. Mark a link with [x] in an exported list.";
+    return;
+  }
+  const added = recordReview(checked, true);
+  elements.notice.textContent = added
+    ? `Imported ${added} new ${added === 1 ? "review" : "reviews"} across all sources.`
+    : "All checked links were already reviewed.";
+  refreshReviews();
+}
+
 function studyCard(item) {
   const { company, url, source } = item;
   const card = createElement("article");
@@ -735,10 +796,8 @@ function studyCard(item) {
   check.setAttribute("aria-label", `Reviewed ${company.name} ${source}`);
   check.onchange = () => {
     const index = Array.from(card.parentNode.children).indexOf(card);
-    lastReview = { item, checked: check.checked };
-    saveReview(url, check.checked);
-    elements.undo.textContent = `Undo: ${company.name} · ${source}`;
-    elements.undo.hidden = false;
+    elements.notice.textContent = "";
+    recordReview([url], check.checked, `${company.name} · ${source}`);
     renderStudy(state.studyPage);
     if (!card.isConnected) {
       const checks = elements.visualizationHost.querySelectorAll(".study-links input");
@@ -763,6 +822,8 @@ function renderStudy(page = 1) {
   syncUrl();
   const start = (current - 1) * size;
   const done = items.filter(({ url }) => reviewed.has(url)).length;
+  elements.progress.max = items.length || 1;
+  elements.progress.value = done;
   elements.resume.disabled = done === items.length;
   elements.studySummary.textContent = `${done} of ${items.length} reviewed · ${visible.length} to export`;
   elements.export.disabled = !visible.length;

@@ -542,6 +542,11 @@ p {
 .compare-company-cell .pick-company { display: block; margin-top: .4rem; }
 .study-links .pick-company { align-self: start; }
 #study-tools { gap: .6rem 1.1rem; scroll-margin-top: 6rem; }
+#study-tools :is(button, select) { min-height: 44px; }
+.study-progress { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+#study-progress { accent-color: #65e7c0; flex: 1 1 9rem; height: .75rem; min-width: 0; }
+#study-notice { color: var(--text); font-size: .9rem; flex-basis: 100%; }
+#study-notice:empty { display: none; }
 .study-pages { display: flex; align-items: center; justify-content: center; gap: .45rem; flex-wrap: wrap; padding: .5rem .3rem 1rem; font-size: .9rem; }
 #study-tools label, .study-links label { display: flex; align-items: center; gap: .45rem; min-height: 42px; cursor: pointer; }
 #study-tools select, #compare-sort { min-width: 0; max-width: 100%; background: var(--bg-interactive); color: var(--text); padding: .55rem; border-radius: 10px; border: 1px solid var(--border-strong); }

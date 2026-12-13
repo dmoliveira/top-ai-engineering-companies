@@ -18,6 +18,7 @@ Created by **[Diego Marinho](https://dmoliveira.github.io/my-cv-public/cv/human/
 - sortable comparison table with shareable filters and selection; phones start here and load D3 only for charts
 - Compare switches to labeled cards in narrow panels. **Compare all picks** brings a group together across searches. **Download CSV** includes the filtered companies in sort order, with all sub-types, tags, official URLs and verification dates.
 - **Study links** view for engineering blogs, AI research and careers. Track reviewed URLs locally, hide completed links or download the filtered list as a Markdown checklist.
+- Tick `[x]` in an exported Markdown list and use **Import checks** to merge reviews across browsers or sources. Unchecked entries leave your progress alone. An unknown checked URL rejects the file with a line number. **Undo import** reverses just the new checks.
 - Choose **All resources** to combine sources without repeating shared blogs. **First unread** jumps across pages. The address remembers the study page and filters; reading progress stays in your browser and syncs across tabs.
 - **Pick** companies across different searches, use **Only picks** in any view or open **Study all picks** to see the full group’s resources. The address carries the group. In Compare, focus a row and use the arrow keys, Home or End to move through the sorted table.
 - Remove individual picks by name even when they are filtered out. In Study links, **Undo** reverses the last review change and finds the restored resource, including on a different page.
@@ -39,10 +40,10 @@ make serve
 
 Open: [http://localhost:8000](http://localhost:8000)
 
-## Validate data
+## Validate data, build profiles and check the scripts
 
 ```bash
-make validate
+make check
 ```
 
 ## Build static company pages

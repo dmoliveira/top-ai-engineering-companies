@@ -131,8 +131,14 @@
             <label><input id="study-unread" type="checkbox"> Hide reviewed</label>
             <button type="button" class="secondary-button secondary-button--small" id="study-resume">First unread</button>
             <button type="button" class="secondary-button secondary-button--small" id="study-export">Export list</button>
+            <button type="button" class="secondary-button secondary-button--small" id="study-import" aria-describedby="viz-helper">Import checks</button>
+            <input type="file" id="study-file" accept=".md,text/markdown" aria-label="Markdown checklist" hidden>
             <button type="button" class="secondary-button secondary-button--small" id="study-undo" hidden></button>
-            <span id="study-summary" role="status"></span>
+            <div class="study-progress">
+              <progress id="study-progress" aria-label="Matching links reviewed" max="1" value="0"></progress>
+              <span id="study-summary" role="status"></span>
+            </div>
+            <span id="study-notice" role="status"></span>
           </div>
           <p id="study-storage" role="status" hidden></p>
 
