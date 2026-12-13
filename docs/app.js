@@ -243,6 +243,25 @@ async function init() {
       .join(" ").toLowerCase());
   }
   populateFilters(companies);
+  const sectors = document.createElement("div");
+  sectors.className = "sector-key";
+  sectors.setAttribute("role", "group");
+  sectors.setAttribute("aria-label", "Filter by industry. Numbers show directory totals.");
+  for (const [name, color] of colors) {
+    const sector = document.createElement("button");
+    sector.type = "button";
+    sector.style.setProperty("--sector", color);
+    sector.dataset.sector = name;
+    const total = document.createElement("span");
+    total.textContent = companies.filter(company => company.business_type === name).length;
+    sector.append(name, total);
+    sector.onclick = () => {
+      state.filters.businessType = state.filters.businessType === name ? "" : name;
+      applyFilters();
+    };
+    sectors.append(sector);
+  }
+  document.querySelector(".hero-card--dashboard").after(sectors);
   updateHeroStats(companies);
   const params = new URLSearchParams(location.search);
   const known = new Set(companies.map(company => company.id));
@@ -381,6 +400,9 @@ function toggleFiltersRail() {
 }
 
 function syncInputs() {
+  document.querySelectorAll("[data-sector]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.sector === state.filters.businessType));
+  });
   elements.quickSearch.value = state.filters.search;
   inputs.search.value = state.filters.search;
   inputs.country.value = state.filters.country;

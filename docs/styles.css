@@ -1408,3 +1408,18 @@ p {
   .view-switcher { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .25rem; border-radius: .95rem; }
   .view-switcher .view-button { border-radius: .7rem; min-height: 44px; }
 }
+.sector-key { display: flex; flex-wrap: wrap; gap: .5rem; margin: .95rem 0; }
+.sector-key button {
+  display: inline-flex; align-items: center; gap: .55rem; min-height: 42px; padding: .45rem .83rem;
+  color: var(--text); background: var(--bg-interactive); border: 1px solid var(--border-strong);
+  border-radius: .75rem; font-size: .88rem; font-weight: 600; cursor: pointer;
+}
+.sector-key button::before { content: ""; width: .62rem; height: .62rem; border-radius: 50%; background: var(--sector); box-shadow: 0 0 12px color-mix(in srgb,var(--sector) 45%,transparent); }
+.sector-key span { color: #c3d2e8; font-variant-numeric: tabular-nums; border-left: 1px solid var(--border-strong); padding-left: .5rem; }
+.sector-key button:is(:hover,[aria-pressed=true]) { border-color: var(--sector); background: color-mix(in srgb,var(--sector) 17%, var(--bg)); }
+.sector-key button[aria-pressed=true]::before { border-radius: 2px; transform: rotate(45deg); }
+.canvas-panel .panel-header { border-bottom: 1px solid var(--border); padding-bottom: .9rem; }
+@media (max-width: 840px) {
+  .sector-key { overflow-x: auto; flex-wrap: nowrap; padding: .3rem; margin-block: .4rem; scroll-snap-type: x proximity; max-width: 100%; }
+  .sector-key button { flex-shrink: 0; scroll-snap-align: start; }
+}
